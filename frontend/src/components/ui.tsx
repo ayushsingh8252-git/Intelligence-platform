@@ -20,11 +20,11 @@ type BtnVariant = "primary" | "secondary" | "ghost" | "danger" | "accent" | "out
 type BtnSize = "xs" | "sm" | "md" | "lg";
 
 const btnBase =
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 select-none";
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-[background-color,border-color,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-50 select-none";
 const btnVariants: Record<BtnVariant, string> = {
-  primary: "bg-fg text-bg hover:bg-fg/85 shadow-card",
+  primary: "bg-fg text-bg hover:bg-fg/88 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]",
   accent: "bg-accent text-accent-fg hover:bg-accent-hover shadow-card",
-  secondary: "bg-surface text-fg border border-border hover:bg-bg-subtle shadow-card",
+  secondary: "bg-surface text-fg border border-border hover:border-border-strong hover:bg-bg-subtle shadow-[0_1px_2px_rgb(0_0_0/0.05)]",
   outline: "border border-border-strong text-fg hover:bg-bg-subtle",
   ghost: "text-muted hover:text-fg hover:bg-bg-muted",
   danger: "bg-err text-white hover:opacity-90",
@@ -32,8 +32,8 @@ const btnVariants: Record<BtnVariant, string> = {
 const btnSizes: Record<BtnSize, string> = {
   xs: "h-7 px-2 text-xs",
   sm: "h-8 px-3 text-[13px]",
-  md: "h-9 px-3.5 text-sm",
-  lg: "h-11 px-5 text-[15px]",
+  md: "h-9 px-3.5 text-[13.5px]",
+  lg: "h-11 px-5 text-[15px] rounded-lg",
 };
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -89,7 +89,7 @@ export function CardHeader({
   return (
     <div className={cn("flex items-start justify-between gap-4 border-b border-border px-5 py-4", className)}>
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold text-fg">{title}</h3>
+        <h3 className="text-[14px] font-medium text-fg">{title}</h3>
         {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
       {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
@@ -112,7 +112,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <div className="mb-1 text-xs font-medium text-subtle">{eyebrow}</div>}
-        <h1 className="text-[22px] font-semibold tracking-tight text-fg">{title}</h1>
+        <h1 className="font-display text-[28px] leading-[1.1] text-fg">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -287,19 +287,34 @@ export function Field({
   htmlFor?: string;
   optional?: boolean;
 }) {
+  // Tie the label (and hint/error) to the control even when the caller passes no id.
+  const autoId = React.useId();
+  const only = React.isValidElement<{ id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean }>(children) &&
+    (children.type === Input || children.type === Textarea || children.type === Select)
+    ? children
+    : null;
+  const id = htmlFor ?? only?.props.id ?? (only ? autoId : undefined);
+  const noteId = `${autoId}-note`;
+  const control = only
+    ? React.cloneElement(only, {
+        id,
+        "aria-describedby": error || hint ? noteId : only.props["aria-describedby"],
+        "aria-invalid": error ? true : only.props["aria-invalid"],
+      })
+    : children;
   return (
     <div className={className}>
       {label && (
-        <Label htmlFor={htmlFor}>
+        <Label htmlFor={id}>
           {label}
           {optional && <span className="ml-1 font-normal text-subtle">(optional)</span>}
         </Label>
       )}
-      {children}
+      {control}
       {error ? (
-        <p className="mt-1 text-xs text-err">{error}</p>
+        <p id={noteId} className="mt-1 text-xs text-err">{error}</p>
       ) : hint ? (
-        <p className="mt-1 text-xs text-subtle">{hint}</p>
+        <p id={noteId} className="mt-1 text-xs text-subtle">{hint}</p>
       ) : null}
     </div>
   );
@@ -331,7 +346,7 @@ export function Switch({
       >
         <span
           className={cn(
-            "absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform",
+            "absolute left-0 top-0.5 size-4 rounded-full bg-white shadow transition-transform",
             checked ? "translate-x-[18px]" : "translate-x-0.5",
           )}
         />
@@ -546,7 +561,7 @@ export function Stat({
         <span>{label}</span>
         {Icon && <Icon className="size-4 text-subtle" />}
       </div>
-      <div className="tabular mt-2 text-[26px] font-semibold leading-none tracking-tight text-fg">{value}</div>
+      <div className="tabular font-display mt-2.5 text-[30px] leading-none text-fg">{value}</div>
       {hint && <div className="mt-2 text-xs text-subtle">{hint}</div>}
     </>
   );

@@ -68,7 +68,7 @@ export default function ClientPage() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-[22px] font-semibold tracking-tight">{c.name}</h1>
+            <h1 className="font-display text-[28px] leading-tight">{c.name}</h1>
             <Badge tone={c.status === "active" ? "ok" : c.status === "prospect" ? "accent" : "neutral"}>{c.status}</Badge>
           </div>
           {c.website && (
@@ -128,7 +128,7 @@ export default function ClientPage() {
       </div>
       {c.notes && (
         <Card className="mb-6 p-5">
-          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle">Notes</div>
+          <div className="mb-1 text-[12.5px] font-medium text-subtle">Notes</div>
           <p className="whitespace-pre-line text-[13px]">{c.notes}</p>
         </Card>
       )}

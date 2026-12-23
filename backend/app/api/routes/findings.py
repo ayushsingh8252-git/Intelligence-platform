@@ -15,10 +15,20 @@ from app.models import Finding, FindingNote, Investigation, RoadmapItem, Task, U
 router = APIRouter(tags=["findings"])
 
 
-def _filters(stmt, c: Ctx, investigation_id, client_id, severity, category, kind, status, evidence_type, q):
+def _latest_runs(c: Ctx):
+    """Ids of the most recent finished investigation per client (or per site when there is no client)."""
+    target = func.coalesce(Investigation.client_id, Investigation.url)
+    return (select(Investigation.id)
+            .where(Investigation.workspace_id == c.ws_id, Investigation.status.in_(("completed", "partially_completed")))
+            .distinct(target).order_by(target, Investigation.created_at.desc()))
+
+
+def _filters(stmt, c: Ctx, investigation_id, client_id, severity, category, kind, status, evidence_type, q, latest: bool = False):
     stmt = stmt.where(Finding.workspace_id == c.ws_id)
     if investigation_id:
         stmt = stmt.where(Finding.investigation_id == investigation_id)
+    elif latest:
+        stmt = stmt.where(Finding.investigation_id.in_(_latest_runs(c)))
     if client_id:
         stmt = stmt.where(Finding.client_id == client_id)
     if severity:
@@ -46,9 +56,10 @@ def _filters(stmt, c: Ctx, investigation_id, client_id, severity, category, kind
 async def list_findings(investigation_id: str | None = None, client_id: str | None = None, severity: str | None = None,
                         category: str | None = None, kind: str | None = None, status: str | None = None,
                         evidence_type: str | None = None, q: str | None = None, limit: int = Query(500, le=2000),
+                        latest: bool = Query(False, description="Only each client's most recent finished investigation"),
                         c: Ctx = Depends(agency_ctx)):
     stmt = _filters(select(Finding, Investigation.business_name).join(Investigation, Investigation.id == Finding.investigation_id),
-                    c, investigation_id, client_id, severity, category, kind, status, evidence_type, q)
+                    c, investigation_id, client_id, severity, category, kind, status, evidence_type, q, latest)
     rows = (await c.db.execute(stmt.order_by(Finding.priority_score.desc(), Finding.created_at).limit(limit))).all()
     notes = dict((await c.db.execute(select(FindingNote.finding_id, func.count()).where(FindingNote.finding_id.in_([f.id for f, _ in rows]))
                                      .group_by(FindingNote.finding_id))).all()) if rows else {}
@@ -58,8 +69,8 @@ async def list_findings(investigation_id: str | None = None, client_id: str | No
 @router.get("/findings/export.csv")
 async def export(investigation_id: str | None = None, client_id: str | None = None, severity: str | None = None,
                  category: str | None = None, kind: str | None = None, status: str | None = None,
-                 evidence_type: str | None = None, q: str | None = None, c: Ctx = Depends(agency_ctx)):
-    stmt = _filters(select(Finding), c, investigation_id, client_id, severity, category, kind, status, evidence_type, q)
+                 evidence_type: str | None = None, q: str | None = None, latest: bool = False, c: Ctx = Depends(agency_ctx)):
+    stmt = _filters(select(Finding), c, investigation_id, client_id, severity, category, kind, status, evidence_type, q, latest)
     rows = (await c.db.scalars(stmt.order_by(Finding.priority_score.desc()))).all()
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -151,6 +162,7 @@ async def finding_to_task(fid: str, c: Ctx = Depends(agency_ctx)):
              priority="high" if f.severity in ("critical", "high") else "medium" if f.severity == "medium" else "low",
              created_by=c.user.id)
     c.db.add(t)
+    await c.db.flush()
     if f.status == "open":
         f.status = "in_progress"
     await c.audit("task.created_from_finding", "task", t.id, client_id=f.client_id, finding_id=f.id)
@@ -183,6 +195,12 @@ async def _check_refs(c: Ctx, body: TaskIn) -> None:
         raise HTTPException(400, "Assignee must be a member of this workspace")
     if body.finding_id:
         await get_finding(c, body.finding_id)
+    if body.investigation_id and not await c.db.scalar(select(Investigation.id).where(Investigation.id == body.investigation_id,
+                                                                                    Investigation.workspace_id == c.ws_id)):
+        raise not_found("Investigation")
+    if body.roadmap_item_id and not await c.db.scalar(select(RoadmapItem.id).where(RoadmapItem.id == body.roadmap_item_id,
+                                                                                   RoadmapItem.workspace_id == c.ws_id)):
+        raise not_found("Roadmap item")
 
 
 @router.post("/tasks")
@@ -190,6 +208,7 @@ async def create_task(body: TaskIn, c: Ctx = Depends(agency_ctx)):
     await _check_refs(c, body)
     t = Task(workspace_id=c.ws_id, created_by=c.user.id, **body.model_dump())
     c.db.add(t)
+    await c.db.flush()
     await c.audit("task.created", "task", t.id, client_id=body.client_id)
     await c.db.commit()
     return row(t)

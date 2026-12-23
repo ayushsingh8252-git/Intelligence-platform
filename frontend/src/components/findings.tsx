@@ -62,7 +62,7 @@ export function FindingFiltersBar({
     onChange({ ...value, [k]: e.target.value });
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input placeholder="Search title or URL" value={value.q} onChange={set("q")} className="h-8 w-56" />
+      <Input placeholder="Search title or URL" aria-label="Search findings" value={value.q} onChange={set("q")} className="h-8 w-56" />
       <Select value={value.severity} onChange={set("severity")} className="h-8 w-36" aria-label="Severity">
         <option value="">All severities</option>
         {SEVERITY_ORDER.map((s) => (
@@ -87,12 +87,12 @@ export function FindingFiltersBar({
           </option>
         ))}
       </Select>
-      <Select value={value.kind} onChange={set("kind")} className="h-8 w-32" aria-label="Kind">
+      <Select value={value.kind} onChange={set("kind")} className="h-8 w-44" aria-label="Kind">
         <option value="">Issues & opps</option>
         <option value="issue">Issues</option>
         <option value="opportunity">Opportunities</option>
       </Select>
-      <Select value={value.status} onChange={set("status")} className="h-8 w-36" aria-label="Status">
+      <Select value={value.status} onChange={set("status")} className="h-8 w-52" aria-label="Status">
         <option value="">Active (not dismissed)</option>
         <option value="open">Open</option>
         <option value="reviewed">Reviewed</option>
@@ -164,7 +164,16 @@ export function FindingsTable({
             <Td className="max-w-[460px]">
               <div className="flex items-center gap-1.5">
                 {f.kind === "opportunity" && <Badge tone="accent">Opportunity</Badge>}
-                <span className="truncate font-medium">{f.title}</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen(f.id);
+                  }}
+                  className="truncate text-left font-medium outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-sm"
+                >
+                  {f.title}
+                </button>
               </div>
               {f.affected_url && <div className="mt-0.5 truncate font-mono text-[11px] text-subtle">{urlPath(f.affected_url)}</div>}
             </Td>
@@ -296,13 +305,13 @@ export function FindingDrawer({ id, onClose }: { id: string | null; onClose: () 
           {f.description && <p className="text-sm text-fg">{f.description}</p>}
 
           <section>
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle">Evidence</h4>
+            <h4 className="mb-2 text-[12.5px] font-medium text-subtle">Evidence</h4>
             <EvidenceView f={f} />
           </section>
 
           {(f.affected_url || f.affected_urls.length > 0) && (
             <section>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle">Affected URLs</h4>
+              <h4 className="mb-2 text-[12.5px] font-medium text-subtle">Affected URLs</h4>
               <ul className="space-y-1">
                 {[...new Set([f.affected_url, ...f.affected_urls].filter(Boolean) as string[])].slice(0, 20).map((u) => (
                   <li key={u}>
@@ -317,17 +326,17 @@ export function FindingDrawer({ id, onClose }: { id: string | null; onClose: () 
 
           <section className="grid gap-4 sm:grid-cols-2">
             <div>
-              <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-subtle">Business impact</h4>
+              <h4 className="mb-1.5 text-[12.5px] font-medium text-subtle">Business impact</h4>
               <p className="text-[13px] text-fg">{f.business_impact || "—"}</p>
             </div>
             <div>
-              <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-subtle">Recommended action</h4>
+              <h4 className="mb-1.5 text-[12.5px] font-medium text-subtle">Recommended action</h4>
               <p className="text-[13px] text-fg">{f.recommended_action || "—"}</p>
             </div>
           </section>
 
           <section className="rounded-lg border border-border p-3">
-            <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle">Priority score {f.priority_score.toFixed(1)}</h4>
+            <h4 className="mb-1 text-[12.5px] font-medium text-subtle">Priority score {f.priority_score.toFixed(1)}</h4>
             <div className="divide-y divide-border">
               {Object.entries(f.priority_breakdown || {}).map(([k, v]) => (
                 <KV key={k} k={titleCase(k)} v={typeof v === "number" ? v.toFixed(2) : String(v)} />
@@ -338,7 +347,7 @@ export function FindingDrawer({ id, onClose }: { id: string | null; onClose: () 
 
           {!isViewer && (
             <section className="space-y-3">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">Workflow</h4>
+              <h4 className="text-[12.5px] font-medium text-subtle">Workflow</h4>
               <div className="flex flex-wrap items-center gap-3">
                 <Select
                   className="h-8 w-44"
@@ -386,7 +395,7 @@ export function FindingDrawer({ id, onClose }: { id: string | null; onClose: () 
 
           {!isViewer && (
             <section>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle">Notes</h4>
+              <h4 className="mb-2 text-[12.5px] font-medium text-subtle">Notes</h4>
               <div className="space-y-2">
                 {q.data.notes.map((n) => (
                   <div key={n.id} className="rounded-lg border border-border bg-bg-subtle p-2.5">

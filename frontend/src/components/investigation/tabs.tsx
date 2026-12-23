@@ -155,7 +155,7 @@ function PageDrawer({ invId, pageId, onClose }: { invId: string; pageId: string 
           </div>
           {p.headings?.length > 0 && (
             <div>
-              <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-subtle">Heading outline</h4>
+              <h4 className="mb-1.5 text-[12.5px] font-medium text-subtle">Heading outline</h4>
               <ul className="space-y-0.5 rounded-lg border border-border p-3">
                 {p.headings.slice(0, 60).map((h, i) => (
                   <li key={i} style={{ paddingLeft: (h.level - 1) * 14 }} className="text-[12.5px]">
@@ -386,7 +386,7 @@ export function CompetitorsTab({ invId, availability }: { invId: string; availab
                   ] as [string, string[]][]
                 ).map(([t, xs]) => (
                   <div key={t}>
-                    <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">{t}</div>
+                    <div className="mb-1 text-[12px] font-medium text-subtle">{t}</div>
                     <ul className="space-y-1 text-[12px]">
                       {xs.length ? xs.slice(0, 5).map((x, i) => <li key={i}>{x}</li>) : <li className="text-subtle">—</li>}
                     </ul>

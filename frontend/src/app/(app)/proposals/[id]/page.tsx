@@ -171,7 +171,7 @@ export default function ProposalBuilder() {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h1 className="text-[22px] font-semibold tracking-tight">{p.title}</h1>
+            <h1 className="font-display text-[28px] leading-tight">{p.title}</h1>
             <StatusBadge kind="proposal" status={p.status} />
           </div>
           <p className="mt-1 text-[13px] text-muted">

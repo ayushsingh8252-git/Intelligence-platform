@@ -84,11 +84,11 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       href={item.href}
       onClick={onNavigate}
       className={cn(
-        "group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
-        active ? "bg-surface text-fg shadow-card ring-1 ring-border" : "text-muted hover:bg-bg-muted hover:text-fg",
+        "group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors",
+        active ? "bg-surface font-medium text-fg shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-border" : "text-muted hover:bg-bg-muted hover:text-fg",
       )}
     >
-      <Icon className={cn("size-4", active ? "text-accent" : "text-subtle group-hover:text-muted")} />
+      <Icon className={cn("size-4", active ? "text-fg" : "text-subtle group-hover:text-muted")} />
       {item.label}
     </Link>
   );
@@ -122,7 +122,7 @@ function WorkspaceSwitcher() {
     >
       {(close) => (
         <>
-          <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-subtle">Workspaces</div>
+          <div className="px-2.5 pb-1 pt-1.5 text-[12px] text-subtle">Workspaces</div>
           {me.workspaces.map((w) => (
             <MenuItem
               key={w.id}
@@ -236,7 +236,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       <div className="flex h-14 items-center justify-between px-4">
         <Link href={isViewer ? "/portal" : "/dashboard"} className="flex items-center gap-2" onClick={onNavigate}>
           <Logo className="size-6" />
-          <span className="text-[14px] font-semibold tracking-tight">Growth Intelligence</span>
+          <span className="font-display text-[17px]">Growth Intelligence</span>
         </Link>
       </div>
       <div className="px-2.5">
@@ -247,7 +247,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           <Link
             href="/investigations/new"
             onClick={onNavigate}
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-fg text-[13px] font-medium text-bg shadow-card transition hover:bg-fg/85"
+            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-fg text-[13px] font-medium text-bg transition hover:bg-fg/88"
           >
             <Radar className="size-3.5" /> New investigation
           </Link>
@@ -256,7 +256,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       <nav className="mt-3 flex-1 space-y-4 overflow-y-auto px-2.5 pb-4">
         {nav.map((group, i) => (
           <div key={i}>
-            {group.title && <div className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-wide text-subtle">{group.title}</div>}
+            {group.title && <div className="mb-1 px-2.5 text-[12px] text-subtle">{group.title}</div>}
             <div className="space-y-0.5">
               {group.items.map((it) => (
                 <NavLink key={it.href} item={it} onNavigate={onNavigate} />
@@ -265,7 +265,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
         <div>
-          <div className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-wide text-subtle">Workspace</div>
+          <div className="mb-1 px-2.5 text-[12px] text-subtle">Workspace</div>
           <div className="space-y-0.5">
             <NavLink item={{ href: "/settings", label: "Settings", icon: Settings }} onNavigate={onNavigate} />
             {!isViewer && <NavLink item={{ href: "/settings/team", label: "Team", icon: Users }} onNavigate={onNavigate} />}
@@ -273,7 +273,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         </div>
       </nav>
-      <div className="space-y-2 border-t border-border p-2.5">
+      <div className="space-y-2 border-t border-rule p-2.5">
         <div className="flex items-center justify-between px-1">
           <span className="text-[11px] text-subtle">Appearance</span>
           <ThemeToggle />
@@ -286,18 +286,24 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
   const pathname = usePathname();
   React.useEffect(() => setMobileOpen(false), [pathname]);
   const wide = /^\/investigations\/[^/]+$/.test(pathname) && pathname !== "/investigations/new";
   return (
-    <div className="flex min-h-screen bg-bg-subtle">
-      <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 border-r border-border bg-bg-subtle lg:block">
+    <div className="flex min-h-screen bg-bg">
+      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 bg-bg lg:block">
         <SidebarBody />
       </aside>
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-black/30" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[272px] border-r border-border bg-bg-subtle">
+          <aside className="absolute inset-y-0 left-0 w-[272px] border-r border-border bg-bg">
             <button className="absolute right-2 top-3 rounded p-1.5 text-subtle" aria-label="Close menu" onClick={() => setMobileOpen(false)}>
               <X className="size-4" />
             </button>
@@ -306,15 +312,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border bg-bg-subtle/90 px-4 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border bg-bg/90 px-4 backdrop-blur lg:hidden">
           <button aria-label="Open menu" onClick={() => setMobileOpen(true)} className="rounded p-1.5 text-muted hover:bg-bg-muted">
             <MenuIcon className="size-4" />
           </button>
           <Logo className="size-5" />
-          <span className="text-sm font-semibold">Growth Intelligence</span>
+          <span className="font-display text-[15px]">Growth Intelligence</span>
         </header>
         <main className={cn("flex-1 lg:p-2 lg:pl-0")}>
-          <div className={cn("min-h-full bg-bg lg:rounded-xl lg:border lg:border-border", wide ? "" : "")}>
+          <div className="min-h-full bg-surface lg:rounded-xl lg:border lg:border-border lg:shadow-[0_1px_3px_rgb(0_0_0/0.04)]">
             <div className={cn(wide ? "px-4 py-5 lg:px-6" : "mx-auto max-w-[1240px] px-4 py-6 lg:px-8 lg:py-8")}>{children}</div>
           </div>
         </main>

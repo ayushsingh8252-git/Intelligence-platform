@@ -44,7 +44,7 @@ export default function RegisterPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Create your workspace</h1>
+      <h1 className="font-display text-[28px] leading-tight">Create your workspace</h1>
       <p className="mt-1 text-sm text-muted">One workspace per agency. Invite your team and clients later.</p>
       <form onSubmit={submit} className="mt-8 space-y-4">
         {error && <Callout tone="err">{error}</Callout>}

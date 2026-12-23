@@ -113,7 +113,7 @@ export function OverviewTab({
             )}
             {summary.top_findings && summary.top_findings.length > 0 && (
               <div>
-                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-subtle">Top priorities</h4>
+                <h4 className="mb-1.5 text-[12.5px] font-medium text-subtle">Top priorities</h4>
                 <ol className="space-y-1 text-[13px]">
                   {summary.top_findings.map((t, i) => {
                     const f = byId.get(t);
@@ -136,7 +136,7 @@ export function OverviewTab({
               </div>
             )}
             <div>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle">Findings by severity</h4>
+              <h4 className="mb-2 text-[12.5px] font-medium text-subtle">Findings by severity</h4>
               <SeverityStrip counts={detail.severity_counts} />
             </div>
           </div>

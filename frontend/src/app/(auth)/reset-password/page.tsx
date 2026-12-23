@@ -37,7 +37,7 @@ export default function ResetPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
+      <h1 className="font-display text-[28px] leading-tight">Choose a new password</h1>
       <p className="mt-1 text-sm text-muted">This signs out every other session on your account.</p>
       {token === null ? null : !token ? (
         <Callout tone="err" className="mt-8">

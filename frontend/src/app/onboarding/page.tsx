@@ -41,7 +41,7 @@ export default function OnboardingPage() {
     <div className="grid min-h-screen place-items-center bg-bg-subtle px-4">
       <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-8 shadow-card">
         <Logo className="size-8" />
-        <h1 className="mt-5 text-xl font-semibold tracking-tight">Create a workspace</h1>
+        <h1 className="mt-5 font-display text-[24px]">Create a workspace</h1>
         <p className="mt-1 text-sm text-muted">
           Workspaces keep clients, investigations, branding and pricing fully separate.
         </p>

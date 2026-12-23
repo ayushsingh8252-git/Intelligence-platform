@@ -67,7 +67,7 @@ export default function InvitePage() {
   if (info.error)
     return (
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Invitation unavailable</h1>
+        <h1 className="font-display text-[28px] leading-tight">Invitation unavailable</h1>
         <Callout tone="err" className="mt-6">
           {errorMessage(info.error)}. Ask the workspace owner for a new invitation.
         </Callout>
@@ -77,7 +77,7 @@ export default function InvitePage() {
   const signedIn = me.data?.user;
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Join {inv.workspace}</h1>
+      <h1 className="font-display text-[28px] leading-tight">Join {inv.workspace}</h1>
       <p className="mt-1 text-sm text-muted">
         You&apos;ve been invited as <span className="font-medium text-fg">{inv.role.replace("_", " ")}</span> ({inv.email}).
       </p>

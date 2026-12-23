@@ -1,9 +1,8 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  Asterisk,
   Bot,
-  Building2,
-  FileCheck2,
   FileText,
   Globe2,
   Handshake,
@@ -12,267 +11,289 @@ import {
   MonitorPlay,
   Radar,
   ScanSearch,
-  ShieldCheck,
   Sparkles,
   Swords,
   Target,
+  Workflow,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { Showcase, Steps } from "@/components/marketing/showcase";
 
-const modules = [
-  { icon: ScanSearch, title: "Technical & on-page SEO", body: "Real crawl of your pages: status codes, titles, canonicals, schema, alt text, internal links and thin content, with a URL behind every finding." },
-  { icon: MessageSquareText, title: "Answer engine optimisation", body: "Checks whether pages answer questions directly, with FAQ structure, concise definitions and markup that answer engines can quote." },
-  { icon: Sparkles, title: "AI visibility (GEO)", body: "Asks AI assistants the prompts your buyers ask and records whether you are mentioned, cited or replaced by a competitor." },
-  { icon: MapPin, title: "Local SEO", body: "NAP consistency, service-area pages, LocalBusiness schema and map presence. With a Places key it adds real ratings and nearby competitors." },
-  { icon: Swords, title: "Competitor intelligence", body: "Finds and profiles real competitors from search grounding, then compares positioning, proof, offers and content depth side by side." },
-  { icon: Target, title: "Conversion review", body: "Calls to action, contact friction, trust signals and testimonials, judged on the rendered page rather than guessed." },
+const CAPABILITIES = [
+  { icon: ScanSearch, label: "Technical SEO" },
+  { icon: MessageSquareText, label: "Answer engines" },
+  { icon: Sparkles, label: "AI visibility" },
+  { icon: MapPin, label: "Local & maps" },
+  { icon: Swords, label: "Competitors" },
+  { icon: Target, label: "Conversion" },
+  { icon: Workflow, label: "Automation" },
+  { icon: MonitorPlay, label: "Session replay" },
+  { icon: FileText, label: "White-label PDF" },
+  { icon: Handshake, label: "Proposals" },
 ];
 
-const steps = [
-  { n: "01", title: "Enter a website", body: "Add the business, its location and goals. The URL is validated and checked against private networks before anything is fetched." },
-  { n: "02", title: "Watch the agents work", body: "Eleven specialist agents split the work, share evidence and challenge each other, while a real browser records its session." },
-  { n: "03", title: "Ship the outcome", body: "Export a white-label PDF, turn findings into a phased roadmap and tasks, and send a priced proposal your client can accept online." },
+const FAQ = [
+  {
+    q: "Where does the data come from?",
+    a: "A real crawl of the site, a recorded Chromium session, and the providers you connect: PageSpeed, Google Places, and Gemini with Search grounding. Every finding is labelled as a verified check, a provider measurement or an AI interpretation.",
+  },
+  {
+    q: "What happens when a data source isn't connected?",
+    a: "The module says so. Rankings, traffic, reviews and AI-visibility numbers are never estimated. If we couldn't measure something, it's marked unavailable or pending credentials.",
+  },
+  {
+    q: "Can I watch an investigation while it runs?",
+    a: "Yes. The agent studio streams every assignment, tool call, message and finding live, with the browser's screen alongside. Finished runs can be replayed from the same event log.",
+  },
+  {
+    q: "Is it built for agencies?",
+    a: "Workspaces, clients, roles for owners, team members and read-only client viewers, branding on reports and proposals, expiring share links, and online proposal acceptance.",
+  },
+  {
+    q: "Which AI models does it use?",
+    a: "A fallback chain of Groq and Gemini models. When a provider rate-limits, the router moves to the next model, and every call is logged with tokens and latency under Usage.",
+  },
 ];
 
 export default function Landing() {
   return (
     <div className="min-h-dvh bg-bg text-fg">
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-bg/80 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-6">
-          <Link href="/" className="flex items-center gap-2 text-[14px] font-semibold">
-            <Logo className="size-6" /> Growth Intelligence
+      {/* announcement */}
+      <div className="flex h-9 items-center justify-center gap-2.5 bg-black px-4 text-[12.5px] text-white">
+        <span className="rounded bg-white px-1.5 py-px text-[11px] font-medium text-black">New</span>
+        <Link href="/register" className="inline-flex items-center gap-1.5 font-medium hover:opacity-80">
+          Live agent studio with browser session replay <ArrowRight className="size-3.5" />
+        </Link>
+      </div>
+
+      {/* nav */}
+      <header className="sticky top-0 z-40 bg-bg/85 backdrop-blur-md">
+        <div className="mx-auto grid h-[60px] max-w-[1248px] grid-cols-[1fr_auto_1fr] items-center px-6">
+          <Link href="/" className="flex items-center gap-2">
+            <Logo className="size-[22px]" />
+            <span className="font-display hidden text-[20px] sm:inline">Growth Intelligence</span>
           </Link>
-          <nav className="hidden items-center gap-5 text-[13px] text-muted md:flex">
-            <a href="#modules" className="hover:text-fg">
-              Modules
-            </a>
-            <a href="#studio" className="hover:text-fg">
-              Agent studio
-            </a>
-            <a href="#agencies" className="hover:text-fg">
-              For agencies
-            </a>
-            <a href="#evidence" className="hover:text-fg">
-              Evidence
-            </a>
+          <nav className="hidden items-center gap-6 text-[14.5px] text-muted md:flex">
+            <a href="#product" className="hover:text-fg">Product</a>
+            <a href="#how" className="hover:text-fg">How it works</a>
+            <a href="#agencies" className="hover:text-fg">For agencies</a>
+            <a href="#faq" className="hover:text-fg">FAQ</a>
           </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <Link href="/login" className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-muted hover:text-fg">
-              Sign in
+          <div className="col-start-3 flex items-center justify-end gap-2">
+            <Link
+              href="/login"
+              className="inline-flex h-9 items-center rounded-md border border-border bg-surface px-3.5 text-[14px] shadow-[0_1px_2px_rgb(0_0_0/0.05)] hover:border-border-strong"
+            >
+              Log in
             </Link>
-            <Link href="/register" className="rounded-lg bg-fg px-3.5 py-1.5 text-[13px] font-medium text-bg hover:opacity-90">
-              Get started
+            <Link href="/register" className="inline-flex h-9 items-center rounded-md bg-fg px-3.5 text-[14px] font-medium text-bg hover:bg-fg/88">
+              Sign up
             </Link>
           </div>
         </div>
       </header>
 
-      <section className="relative overflow-hidden">
-        <div className="dot-grid pointer-events-none absolute inset-0 opacity-60 [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]" />
-        <div className="relative mx-auto max-w-6xl px-6 pb-16 pt-20 text-center md:pt-28">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[12px] text-muted shadow-card">
-            <Bot className="size-3.5 text-accent" /> SEO · AEO · GEO · Local · Competitors · Conversion
-          </span>
-          <h1 className="mx-auto mt-6 max-w-3xl text-[40px] font-semibold leading-[1.05] tracking-[-0.03em] md:text-[60px]">
-            Growth intelligence your clients can verify.
+      <div className="mx-auto max-w-[1248px] rules-x">
+        {/* hero */}
+        <section className="px-6 pb-16 pt-20 text-center md:pt-24">
+          <h1 className="font-display mx-auto max-w-[900px] text-[40px] leading-[1] md:text-[72px] md:leading-[0.95]">
+            Know what holds your <br className="hidden md:block" />
+            clients back <Asterisk className="inline size-[0.62em] -translate-y-[0.06em] text-spark" strokeWidth={2.6} /> in search.
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-relaxed text-muted md:text-[17px]">
-            A team of AI agents investigates any website the way a senior strategist would. Every finding comes with its evidence, and anything we
-            could not measure is marked as unavailable instead of being made up.
+          <p className="mx-auto mt-6 max-w-[560px] text-[16.5px] leading-relaxed text-muted">
+            Eleven AI agents investigate a website across SEO, answer engines, AI search, local, competitors and conversion. Every claim
+            comes with evidence you can show the client.
           </p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/register" className="inline-flex h-10 items-center gap-2 rounded-lg bg-fg px-5 text-[14px] font-medium text-bg hover:opacity-90">
-              Start an investigation <ArrowRight className="size-4" />
+          <div className="mt-8 flex items-center justify-center gap-2">
+            <Link
+              href="/login"
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-border bg-surface px-5 text-[15px] shadow-[0_1px_2px_rgb(0_0_0/0.05)] hover:border-border-strong"
+            >
+              <span className="size-2.5 rounded-[3px] border border-border-strong" /> Log in
             </Link>
-            <Link href="/login" className="inline-flex h-10 items-center rounded-lg border border-border bg-surface px-5 text-[14px] font-medium shadow-card hover:bg-bg-subtle">
-              Sign in to your workspace
+            <Link href="/register" className="inline-flex h-11 items-center rounded-md bg-fg px-5 text-[15px] font-medium text-bg hover:bg-fg/88">
+              Start an investigation
             </Link>
           </div>
-        </div>
+        </section>
 
-        <div id="studio" className="relative mx-auto max-w-5xl px-6 pb-20">
-          <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_30px_80px_-40px_rgba(0,0,0,0.35)]">
-            <div className="flex items-center gap-1.5 border-b border-border px-4 py-2.5">
-              <span className="size-2.5 rounded-full bg-border-strong" />
-              <span className="size-2.5 rounded-full bg-border-strong" />
-              <span className="size-2.5 rounded-full bg-border-strong" />
-              <span className="ml-3 text-[12px] text-subtle">Agent collaboration studio</span>
+        {/* product showcase */}
+        <section id="product">
+          <Showcase />
+        </section>
+
+        {/* capability grid (layout of a logo wall, but listing what the product actually does) */}
+        <section className="grid rule-t rule-b lg:grid-cols-[357px_1fr]">
+          <div className="flex flex-col justify-between gap-8 p-6 lg:border-r lg:border-rule">
+            <div>
+              <h3 className="text-[16px] font-medium">One investigation, every lens</h3>
+              <p className="mt-1 text-[16px] leading-relaxed text-muted">
+                Specialist agents share one crawl, one browser session and one evidence trail, so their findings agree with each other.
+              </p>
             </div>
-            <div className="grid md:grid-cols-[1.4fr_1fr]">
-              <StudioIllustration />
-              <div className="space-y-2.5 border-t border-border p-5 md:border-l md:border-t-0">
-                <FeedLine who="Orchestrator" what="assigned the technical audit to Technical SEO" />
-                <FeedLine who="Browser" what="opened the homepage and recorded the session" tone="accent" />
-                <FeedLine who="Technical SEO" what="flagged a finding with a URL, a check and the raw value" />
-                <FeedLine who="Content" what="asked Crawler whether a service page exists before reporting it missing" />
-                <FeedLine who="Validator" what="dismissed a claim that the evidence did not support" tone="warn" />
-                <FeedLine who="Strategist" what="merged the findings into a phased roadmap" />
-                <p className="pt-2 text-[11.5px] text-subtle">This is an illustration. In the product, every line comes from a persisted event you can replay.</p>
-              </div>
-            </div>
+            <Link href="/register" className="inline-flex items-center gap-1.5 text-[15px] hover:text-muted">
+              Run your first audit <ArrowRight className="size-4" />
+            </Link>
           </div>
-        </div>
-      </section>
-
-      <section id="modules" className="border-t border-border bg-bg-subtle">
-        <div className="mx-auto max-w-6xl px-6 py-20">
-          <SectionHead eyebrow="Modules" title="One investigation, six specialist lenses" body="Each module runs as its own agent with its own tools, and reports to a strategist that ranks the findings by impact and effort." />
-          <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
-            {modules.map((m) => (
-              <div key={m.title} className="bg-surface p-6">
-                <m.icon className="size-5 text-accent" />
-                <h3 className="mt-4 text-[15px] font-semibold">{m.title}</h3>
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{m.body}</p>
+          <div className="grid grid-cols-2 gap-px bg-rule sm:grid-cols-5">
+            {CAPABILITIES.map((c) => (
+              <div key={c.label} className="flex h-[120px] flex-col items-center justify-center gap-2.5 bg-bg text-[13.5px] text-muted">
+                <c.icon className="size-5 text-fg" strokeWidth={1.6} />
+                {c.label}
               </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="border-t border-border">
-        <div className="mx-auto max-w-6xl px-6 py-20">
-          <SectionHead eyebrow="How it works" title="From URL to signed proposal" />
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {steps.map((s) => (
-              <div key={s.n} className="rounded-2xl border border-border bg-surface p-6 shadow-card">
-                <span className="font-mono text-[12px] text-accent">{s.n}</span>
-                <h3 className="mt-3 text-[15px] font-semibold">{s.title}</h3>
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{s.body}</p>
-              </div>
+        {/* section: evidence */}
+        <SectionIntro
+          id="how"
+          title={["Find what's really", "holding a site back"]}
+          lead="Evidence first, opinions labelled."
+          body="Deterministic checks run on every crawled page. AI interpretations are kept separate, and any quote they use is checked against the page."
+        />
+        <div className="grid border-t border-rule md:grid-cols-3">
+          <Cell title="Real crawl, real browser" body="HTTP crawl with sitemap and robots, plus a recorded Chromium session that scrolls, inspects and screenshots each page." />
+          <Cell title="Agents that check each other" body="Specialists message each other, and the orchestrator dismisses claims the evidence contradicts before anything reaches a report." border />
+          <Cell title="Honest about gaps" body="If a provider isn't connected or is rate-limited, the module says so. Nothing is filled in with estimates." border />
+        </div>
+
+        <div className="px-2 py-10 md:px-2">
+          <Steps />
+        </div>
+
+        {/* proof cards with true product facts */}
+        <section className="grid gap-2 px-2 pb-2 md:grid-cols-3">
+          {[
+            { big: "11", line: "specialist agents in every investigation", tag: "Agents", icon: Bot },
+            { big: "3", line: "evidence types on every finding", tag: "Evidence", icon: ScanSearch },
+            { big: "0", line: "estimated rankings, traffic or review counts", tag: "Honesty", icon: Radar },
+          ].map((c) => (
+            <div key={c.tag} className="flex flex-col rounded-xl bg-bg-muted/60 p-6">
+              <span className="flex items-center gap-2 text-[17px]">
+                <span className="grid size-6 place-items-center rounded-md bg-fg text-bg">
+                  <c.icon className="size-3.5" />
+                </span>
+                {c.tag}
+              </span>
+              <span className="font-display mt-14 text-[76px] leading-none">{c.big}</span>
+              <span className="mt-2 text-[16px]">{c.line}</span>
+              <span className="mt-8 border-t border-border pt-4 text-[14px] text-muted">From the platform, not a case study</span>
+            </div>
+          ))}
+        </section>
+
+        {/* agencies */}
+        <SectionIntro
+          id="agencies"
+          title={["From finding to", "signed proposal"]}
+          lead="Built for the way agencies work."
+          body="Turn validated findings into a phased roadmap, assign tasks, export a branded report and send a proposal priced from your own service catalogue."
+        />
+        <div className="grid border-t border-rule md:grid-cols-3">
+          <Cell title="Clients & roles" body="Owners, team members and read-only client viewers. Each workspace's data is kept separate." icon={Globe2} />
+          <Cell title="White-label everything" body="Your logo, colours and footer on reports, proposals and share pages." icon={FileText} border />
+          <Cell title="Share and get a yes" body="Expiring links, optional passcode and online acceptance, all written to the audit log." icon={Handshake} border />
+        </div>
+
+        {/* FAQ */}
+        <section id="faq" className="grid border-t border-rule lg:grid-cols-[1fr_1.4fr]">
+          <div className="p-6 md:p-10">
+            <h2 className="font-display text-[40px] leading-[1.05] md:text-[48px]">Questions</h2>
+          </div>
+          <div className="divide-y divide-rule border-rule lg:border-l">
+            {FAQ.map((f) => (
+              <details key={f.q} className="group px-6 py-5 md:px-8">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px]">
+                  {f.q}
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md border border-border text-muted transition group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 max-w-[620px] text-[15px] leading-relaxed text-muted">{f.a}</p>
+              </details>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="agencies" className="border-t border-border bg-bg-subtle">
-        <div className="mx-auto grid max-w-6xl gap-10 px-6 py-20 md:grid-cols-2">
+        {/* closing CTA */}
+        <section className="relative overflow-hidden border-t border-rule px-6 py-24 text-center">
+          <div className="hatch fade-b pointer-events-none absolute inset-0 opacity-60" />
+          <h2 className="font-display relative mx-auto max-w-[760px] text-[40px] leading-[1.02] md:text-[60px]">
+            See your next audit
+            <br />
+            happen live.
+          </h2>
+          <div className="relative mt-8 flex justify-center gap-2">
+            <Link href="/login" className="inline-flex h-11 items-center rounded-md border border-border bg-surface px-5 text-[15px] shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
+              Log in
+            </Link>
+            <Link href="/register" className="inline-flex h-11 items-center rounded-md bg-fg px-5 text-[15px] font-medium text-bg hover:bg-fg/88">
+              Create a workspace
+            </Link>
+          </div>
+        </section>
+      </div>
+
+      {/* footer */}
+      <footer className="border-t border-rule">
+        <div className="mx-auto grid max-w-[1248px] gap-10 px-6 py-12 rules-x md:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div>
-            <SectionHead align="left" eyebrow="For agencies" title="Built for teams that sell and deliver growth" body="Workspaces for each agency, client records, roles for owners, team members and read-only client viewers, and branding on everything you send out." />
+            <span className="flex items-center gap-2">
+              <Logo className="size-5" />
+              <span className="font-display text-[17px]">Growth Intelligence</span>
+            </span>
+            <p className="mt-3 max-w-[280px] text-[13.5px] text-muted">Evidence-backed growth investigations for agencies.</p>
           </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {[
-              { icon: Building2, t: "Clients & workspaces", b: "Data is kept separate per workspace, with role-based access." },
-              { icon: FileText, t: "White-label reports", b: "PDFs with your logo, colours and footer." },
-              { icon: Handshake, t: "Proposals", b: "Priced from your service catalogue, with milestones, online acceptance and expiry." },
-              { icon: Radar, t: "Monitoring", b: "Scheduled re-runs and run-to-run comparison." },
-              { icon: MonitorPlay, t: "Session recording", b: "Replay exactly what the browser agent saw." },
-              { icon: Globe2, t: "Share links", b: "Expiring links, optional passcode, revocable at any time." },
-            ].map((x) => (
-              <li key={x.t} className="rounded-xl border border-border bg-surface p-4 shadow-card">
-                <x.icon className="size-4 text-accent" />
-                <div className="mt-2.5 text-[13.5px] font-semibold">{x.t}</div>
-                <div className="mt-0.5 text-[12.5px] text-muted">{x.b}</div>
-              </li>
-            ))}
-          </ul>
+          <FooterCol title="Product" links={[["Investigations", "#product"], ["How it works", "#how"], ["For agencies", "#agencies"]]} />
+          <FooterCol title="Account" links={[["Log in", "/login"], ["Sign up", "/register"], ["Reset password", "/forgot-password"]]} />
+          <FooterCol title="Help" links={[["FAQ", "#faq"], ["API reference", "/api/docs"]]} />
         </div>
-      </section>
-
-      <section id="evidence" className="border-t border-border">
-        <div className="mx-auto max-w-6xl px-6 py-20">
-          <SectionHead eyebrow="Evidence" title="No invented numbers" body="We don't fake rankings, traffic, reviews or AI visibility scores. Each finding is labelled with where it came from." />
-          <div className="mx-auto mt-10 grid max-w-4xl gap-3 sm:grid-cols-3">
-            {[
-              { icon: FileCheck2, t: "Verified check", b: "A deterministic test on fetched or rendered page data." },
-              { icon: ShieldCheck, t: "Provider measurement", b: "A value measured by a connected data source, such as PageSpeed or Places." },
-              { icon: Sparkles, t: "AI interpretation", b: "A model's judgement grounded in crawled text, with quotes checked against the page." },
-            ].map((x) => (
-              <div key={x.t} className="rounded-xl border border-border bg-surface p-5 shadow-card">
-                <x.icon className="size-4 text-accent" />
-                <div className="mt-2.5 text-[13.5px] font-semibold">{x.t}</div>
-                <div className="mt-0.5 text-[12.5px] text-muted">{x.b}</div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-14 text-center">
-            <Link href="/register" className="inline-flex h-10 items-center gap-2 rounded-lg bg-fg px-5 text-[14px] font-medium text-bg hover:opacity-90">
-              Create your workspace <ArrowRight className="size-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t border-border">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-6 py-8 text-[12.5px] text-subtle">
-          <span className="flex items-center gap-2">
-            <Logo className="size-5" /> Growth Intelligence
-          </span>
-          <span className="ml-auto flex gap-4">
-            <Link href="/login" className="hover:text-fg">
-              Sign in
-            </Link>
-            <Link href="/register" className="hover:text-fg">
-              Register
-            </Link>
-          </span>
+        <div className="mx-auto max-w-[1248px] border-t border-rule px-6 py-5 text-[12.5px] text-subtle rules-x">
+          © {new Date().getFullYear()} Growth Intelligence
         </div>
       </footer>
     </div>
   );
 }
 
-function SectionHead({ eyebrow, title, body, align = "center" }: { eyebrow: string; title: string; body?: string; align?: "center" | "left" }) {
+function SectionIntro({ id, title, lead, body }: { id?: string; title: [string, string]; lead: string; body: string }) {
   return (
-    <div className={align === "center" ? "mx-auto max-w-2xl text-center" : ""}>
-      <div className="text-[12px] font-medium uppercase tracking-[0.12em] text-accent">{eyebrow}</div>
-      <h2 className="mt-3 text-[28px] font-semibold leading-tight tracking-[-0.02em] md:text-[34px]">{title}</h2>
-      {body && <p className="mt-3 text-[15px] leading-relaxed text-muted">{body}</p>}
+    <section id={id} className="grid items-end gap-8 border-t border-rule px-6 pb-12 pt-40 md:grid-cols-[1fr_380px] md:px-6">
+      <h2 className="font-display text-[40px] leading-[1.04] md:text-[52px]">
+        {title[0]}
+        <br />
+        {title[1]}
+      </h2>
+      <div>
+        <p className="text-[16px] font-medium">{lead}</p>
+        <p className="mt-2 text-[16px] leading-relaxed text-muted">{body}</p>
+      </div>
+    </section>
+  );
+}
+
+function Cell({ title, body, border, icon: Icon }: { title: string; body: string; border?: boolean; icon?: React.ComponentType<{ className?: string }> }) {
+  return (
+    <div className={`p-6 ${border ? "border-t border-rule md:border-l md:border-t-0" : ""}`}>
+      {Icon && <Icon className="mb-4 size-5" />}
+      <h3 className="text-[16px] font-medium">{title}</h3>
+      <p className="mt-2 text-[15.5px] leading-relaxed text-muted">{body}</p>
     </div>
   );
 }
 
-function FeedLine({ who, what, tone }: { who: string; what: string; tone?: "accent" | "warn" }) {
+function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
   return (
-    <div className="flex gap-2.5 text-[12.5px]">
-      <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${tone === "warn" ? "bg-warn" : tone === "accent" ? "bg-accent" : "bg-border-strong"}`} />
-      <p className="text-muted">
-        <span className="font-medium text-fg">{who}</span> {what}
-      </p>
-    </div>
-  );
-}
-
-function StudioIllustration() {
-  const nodes = [
-    { x: 50, y: 12, l: "Orchestrator" },
-    { x: 18, y: 38, l: "Crawler" },
-    { x: 50, y: 38, l: "Browser" },
-    { x: 82, y: 38, l: "Competitors" },
-    { x: 12, y: 66, l: "Technical" },
-    { x: 34, y: 66, l: "Content" },
-    { x: 56, y: 66, l: "AEO / GEO" },
-    { x: 78, y: 66, l: "Local" },
-    { x: 50, y: 90, l: "Strategist" },
-  ];
-  const edges = [
-    [0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 6], [2, 7], [4, 8], [5, 8], [6, 8], [7, 8], [3, 8],
-  ];
-  return (
-    <div className="dot-grid relative aspect-[16/10] w-full">
-      <svg className="absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-        {edges.map(([a, b], i) => (
-          <line
-            key={i}
-            x1={nodes[a].x}
-            y1={nodes[a].y}
-            x2={nodes[b].x}
-            y2={nodes[b].y}
-            stroke="var(--border-strong)"
-            strokeWidth={0.3}
-            vectorEffect="non-scaling-stroke"
-            className={i % 3 === 0 ? "edge-active" : undefined}
-          />
+    <div>
+      <div className="text-[13px] text-subtle">{title}</div>
+      <ul className="mt-3 space-y-2 text-[14px]">
+        {links.map(([l, h]) => (
+          <li key={l}>
+            <a href={h} className="hover:text-muted">
+              {l}
+            </a>
+          </li>
         ))}
-      </svg>
-      {nodes.map((n) => (
-        <div
-          key={n.l}
-          className="absolute -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-medium shadow-card"
-          style={{ left: `${n.x}%`, top: `${n.y}%` }}
-        >
-          {n.l}
-        </div>
-      ))}
+      </ul>
     </div>
   );
 }

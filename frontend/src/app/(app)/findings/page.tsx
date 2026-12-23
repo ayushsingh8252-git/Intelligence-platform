@@ -6,13 +6,14 @@ import { api } from "@/lib/api";
 import { useDebounced, useQueryParams } from "@/lib/hooks";
 import { useWsKey } from "@/lib/session";
 import type { Client } from "@/lib/types";
-import { Card, ErrorState, LoadingBlock, PageHeader, Select } from "@/components/ui";
+import { Card, ErrorState, LoadingBlock, PageHeader, Select, Switch } from "@/components/ui";
 import { FindingDrawer, FindingFiltersBar, FindingsTable, emptyFilters, filtersToQuery, useFindings, type FindingFilters } from "@/components/findings";
 
 export default function FindingsPage() {
   const params = useQueryParams();
   const [filters, setFilters] = React.useState<FindingFilters>(emptyFilters);
   const [client, setClient] = React.useState("");
+  const [latest, setLatest] = React.useState(true);
   const [open, setOpen] = React.useState<string | null>(null);
   React.useEffect(() => {
     if (!params) return;
@@ -20,7 +21,7 @@ export default function FindingsPage() {
     setClient(params.get("client_id") ?? "");
   }, [params]);
   const dq = useDebounced(filters.q);
-  const query = filtersToQuery({ ...filters, q: dq }, { client_id: client || undefined });
+  const query = filtersToQuery({ ...filters, q: dq }, { client_id: client || undefined, latest: latest ? "true" : undefined });
   const q = useFindings(query);
   const clients = useQuery({ queryKey: useWsKey("clients", ""), queryFn: () => api<Client[]>("/clients") });
   const rows = q.data ?? [];
@@ -30,6 +31,8 @@ export default function FindingsPage() {
         title="Findings"
         description="Every validated finding across your clients. Each one carries its evidence type, so you always know what was verified and what is interpretation."
         actions={
+          <div className="flex items-center gap-3">
+          <Switch checked={latest} onChange={setLatest} label="Latest run per client" />
           <Select className="h-8 w-48" value={client} onChange={(e) => setClient(e.target.value)} aria-label="Client">
             <option value="">All clients</option>
             {(clients.data ?? []).map((c) => (
@@ -38,6 +41,7 @@ export default function FindingsPage() {
               </option>
             ))}
           </Select>
+          </div>
         }
       />
       <Card>

@@ -4,10 +4,12 @@ import asyncio
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,6 +85,19 @@ async def options(c: Ctx = Depends(agency_ctx)):
     return {"modules": ALL_MODULES, "depths": DEPTHS, "agents": AGENTS}
 
 
+def _site_key(url: str | None) -> str | None:
+    host = (urlsplit(url if "://" in (url or "") else f"//{url}").hostname or "") if url else ""
+    host = host.lower().removeprefix("www.")
+    return host or None
+
+
+async def _client_for_site(c: Ctx, url: str) -> str | None:
+    key = _site_key(url)
+    rows = (await c.db.execute(select(Client.id, Client.website).where(Client.workspace_id == c.ws_id, Client.website.is_not(None))
+                               .order_by(Client.created_at))).all()
+    return next((cid for cid, site in rows if key and _site_key(site) == key), None)
+
+
 @router.post("", dependencies=[Depends(rate_limit("create_investigation", 30, 3600))])
 async def create(body: InvestigationIn, c: Ctx = Depends(agency_ctx)):
     c.require_run()
@@ -103,6 +118,8 @@ async def create(body: InvestigationIn, c: Ctx = Depends(agency_ctx)):
     if client_id:
         if not await c.db.scalar(select(Client.id).where(Client.id == client_id, Client.workspace_id == c.ws_id)):
             raise not_found("Client")
+    elif body.create_client and (existing := await _client_for_site(c, url)):
+        client_id = existing  # same website as a client we already have: attach the run to it, don't duplicate
     elif body.create_client:
         cl = Client(workspace_id=c.ws_id, name=body.business_name, website=url, industry=body.industry,
                     business_type=body.business_type, country=body.country, city=body.city,
@@ -200,6 +217,22 @@ async def events(inv_id: str, after: int = 0, limit: int = Query(2000, le=5000),
     return [serialize_event(e) for e in rows]
 
 
+async def _subscribe(channel: str):
+    pubsub = redis_client().pubsub()
+    await pubsub.subscribe(channel)
+    return pubsub
+
+
+async def _close(pubsub) -> None:
+    if pubsub is None:
+        return
+    try:
+        await pubsub.unsubscribe()
+    except Exception:  # the connection may already be gone
+        pass
+    await pubsub.aclose()
+
+
 @router.get("/{inv_id}/stream")
 async def stream(inv_id: str, request: Request, c: Ctx = Depends(agency_ctx)):
     """Server-sent events: replay from Last-Event-ID (or ?after=) then live. Ordered by per-investigation seq."""
@@ -211,33 +244,39 @@ async def stream(inv_id: str, request: Request, c: Ctx = Depends(agency_ctx)):
         last_seq = 0
     from app.core.db import SessionLocal
 
+    async def from_db(after: int, before: int | None = None) -> list[InvestigationEvent]:
+        async with SessionLocal() as db:
+            stmt = select(InvestigationEvent).where(InvestigationEvent.investigation_id == inv_id, InvestigationEvent.seq > after)
+            if before is not None:
+                stmt = stmt.where(InvestigationEvent.seq < before)
+            return list((await db.scalars(stmt.order_by(InvestigationEvent.seq))).all())
+
     async def gen():
         nonlocal last_seq
-        pubsub = redis_client().pubsub()
-        await pubsub.subscribe(events_channel(inv_id))
+        pubsub = None
         try:
             yield "retry: 3000\n\n"
-            async with SessionLocal() as db:
-                rows = (await db.scalars(select(InvestigationEvent).where(InvestigationEvent.investigation_id == inv_id,
-                                                                          InvestigationEvent.seq > last_seq).order_by(InvestigationEvent.seq))).all()
-            for e in rows:
-                last_seq = e.seq
-                yield f"id: {e.seq}\nevent: investigation\ndata: {json.dumps(serialize_event(e))}\n\n"
             idle = 0
-            while True:
-                if await request.is_disconnected():
-                    break
-                msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+            while not await request.is_disconnected():
+                if pubsub is None:
+                    # (Re)subscribe first, then replay from the durable store, so nothing published in between is lost.
+                    pubsub = await _subscribe(events_channel(inv_id))
+                    for e in await from_db(last_seq):
+                        last_seq = e.seq
+                        yield f"id: {e.seq}\nevent: investigation\ndata: {json.dumps(serialize_event(e))}\n\n"
+                try:
+                    msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                except RedisConnectionError:
+                    await _close(pubsub)
+                    pubsub = None
+                    await asyncio.sleep(0.5)
+                    continue
                 if msg and msg.get("type") == "message":
                     data = json.loads(msg["data"])
                     if data["seq"] <= last_seq:
                         continue
                     if data["seq"] > last_seq + 1:  # gap: fill from durable store
-                        async with SessionLocal() as db:
-                            gap = (await db.scalars(select(InvestigationEvent).where(InvestigationEvent.investigation_id == inv_id,
-                                                                                     InvestigationEvent.seq > last_seq,
-                                                                                     InvestigationEvent.seq < data["seq"]).order_by(InvestigationEvent.seq))).all()
-                        for e in gap:
+                        for e in await from_db(last_seq, data["seq"]):
                             yield f"id: {e.seq}\nevent: investigation\ndata: {json.dumps(serialize_event(e))}\n\n"
                     last_seq = data["seq"]
                     yield f"id: {data['seq']}\nevent: investigation\ndata: {json.dumps(data)}\n\n"
@@ -247,8 +286,7 @@ async def stream(inv_id: str, request: Request, c: Ctx = Depends(agency_ctx)):
                     if idle % 15 == 0:
                         yield ": keepalive\n\n"
         finally:
-            await pubsub.unsubscribe()
-            await pubsub.aclose()
+            await _close(pubsub)
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
@@ -260,16 +298,32 @@ async def browser_stream(inv_id: str, request: Request, c: Ctx = Depends(agency_
     inv = await get_inv(c, inv_id)
 
     async def gen():
-        r = redis_client()
-        pubsub = r.pubsub()
-        await pubsub.subscribe(frames_channel(inv_id))
+        pubsub = None
         try:
-            lf = await r.get(last_frame_key(inv_id))
+            try:
+                lf = await redis_client().get(last_frame_key(inv_id))
+            except RedisConnectionError:
+                lf = None
             if lf:
                 yield f"event: frame\ndata: {lf.decode()}\n\n"
             idle = 0
             while not await request.is_disconnected():
-                msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                try:
+                    if pubsub is None:
+                        pubsub = await _subscribe(frames_channel(inv_id))
+                    msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                    # A live view only needs the newest frame: drop any backlog so this subscriber never falls behind
+                    # (Redis disconnects pub/sub clients whose output buffer grows too large).
+                    while msg is not None:
+                        nxt = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0)
+                        if nxt is None:
+                            break
+                        msg = nxt
+                except RedisConnectionError:
+                    await _close(pubsub)
+                    pubsub = None
+                    await asyncio.sleep(0.5)
+                    continue
                 if msg and msg.get("type") == "message":
                     yield f"event: frame\ndata: {msg['data'].decode()}\n\n"
                     idle = 0
@@ -278,8 +332,7 @@ async def browser_stream(inv_id: str, request: Request, c: Ctx = Depends(agency_
                     if idle % 10 == 0:
                         yield ": keepalive\n\n"
         finally:
-            await pubsub.unsubscribe()
-            await pubsub.aclose()
+            await _close(pubsub)
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 

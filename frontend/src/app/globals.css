@@ -3,22 +3,25 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #ffffff;
-  --bg-subtle: #f7f7f5;
-  --bg-muted: #efefec;
+  /* Peec-style neutral system: warm off-white canvas, white surfaces, hairline rules, near-black ink */
+  --bg: #f6f6f6;
+  --bg-subtle: #f2f2f2;
+  --bg-muted: #ebebeb;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --border: #e7e7e3;
-  --border-strong: #d4d4cf;
-  --fg: #111110;
-  --fg-muted: #5c5c57;
-  --fg-subtle: #8b8b85;
-  --accent: #0f766e;
-  --accent-hover: #0d5f59;
+  --border: #e5e5e5;
+  --border-strong: #d1d1d1;
+  --rule: #e2e2e2;
+  --fg: #171717;
+  --fg-muted: #666666;
+  --fg-subtle: #8d8d8d;
+  --accent: #2a4eef;
+  --accent-hover: #1f3fd6;
   --accent-fg: #ffffff;
-  --accent-soft: #e7f3f1;
-  --accent-soft-fg: #0b5c56;
-  --ring: #0f766e55;
+  --accent-soft: #eef2fe;
+  --accent-soft-fg: #2140c9;
+  --ring: #2a4eef40;
+  --spark: #fe7a3d;
 
   --sev-critical: #b4232a;
   --sev-critical-bg: #fdecec;
@@ -46,33 +49,35 @@
   --c6: #008a17;
   --c7: #6a4ce2;
   --c8: #ec4647;
-  --seq-1: #d7efec;
-  --seq-2: #9fd6cf;
-  --seq-3: #5fb7ad;
-  --seq-4: #2a968b;
-  --seq-5: #0f766e;
-  --grid: #ececea;
-  --shadow: 0 1px 2px rgb(16 16 15 / 0.04), 0 1px 1px rgb(16 16 15 / 0.03);
-  --shadow-lg: 0 12px 32px -12px rgb(16 16 15 / 0.18), 0 2px 6px rgb(16 16 15 / 0.05);
+  --seq-1: #dfe6fd;
+  --seq-2: #b3c3fa;
+  --seq-3: #7f97f5;
+  --seq-4: #4d6cf1;
+  --seq-5: #2a4eef;
+  --grid: #ededed;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-lg: 0 24px 60px -24px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.04);
 }
 
 .dark {
-  --bg: #0b0b0c;
-  --bg-subtle: #111113;
-  --bg-muted: #1a1a1d;
-  --surface: #131315;
-  --surface-raised: #18181b;
-  --border: #25252a;
-  --border-strong: #34343a;
-  --fg: #ededec;
-  --fg-muted: #a3a3a0;
-  --fg-subtle: #74746f;
-  --accent: #14b8a6;
-  --accent-hover: #2dd4bf;
-  --accent-fg: #04201d;
-  --accent-soft: rgb(20 184 166 / 0.12);
-  --accent-soft-fg: #5eead4;
-  --ring: #14b8a666;
+  --bg: #0a0a0a;
+  --bg-subtle: #111111;
+  --bg-muted: #1c1c1c;
+  --surface: #121212;
+  --surface-raised: #171717;
+  --border: #262626;
+  --border-strong: #363636;
+  --rule: #1f1f1f;
+  --fg: #ededed;
+  --fg-muted: #a3a3a3;
+  --fg-subtle: #767676;
+  --accent: #7b96ff;
+  --accent-hover: #9aafff;
+  --accent-fg: #0a0f2e;
+  --accent-soft: rgb(123 150 255 / 0.13);
+  --accent-soft-fg: #a9bbff;
+  --ring: #7b96ff55;
+  --spark: #ff8f5a;
 
   --sev-critical: #ff7b7b;
   --sev-critical-bg: rgb(255 92 92 / 0.12);
@@ -99,12 +104,12 @@
   --c6: #0aac23;
   --c7: #9887ef;
   --c8: #eb6263;
-  --seq-1: #0f2e2b;
-  --seq-2: #115049;
-  --seq-3: #0f766e;
-  --seq-4: #14a394;
-  --seq-5: #2dd4bf;
-  --grid: #222226;
+  --seq-1: #18204a;
+  --seq-2: #233375;
+  --seq-3: #3150c2;
+  --seq-4: #5574f0;
+  --seq-5: #7b96ff;
+  --grid: #1f1f1f;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.6);
 }
@@ -117,6 +122,8 @@
   --color-surface-raised: var(--surface-raised);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-rule: var(--rule);
+  --color-spark: var(--spark);
   --color-fg: var(--fg);
   --color-muted: var(--fg-muted);
   --color-subtle: var(--fg-subtle);
@@ -131,7 +138,8 @@
   --color-warn-bg: var(--warn-bg);
   --color-err: var(--err);
   --color-err-bg: var(--err-bg);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-geist-sans), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --shadow-card: var(--shadow);
   --shadow-pop: var(--shadow-lg);
@@ -148,7 +156,8 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-feature-settings: "ss01", "cv11";
+  font-feature-settings: "cv11", "ss03";
+  letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -168,13 +177,44 @@ body {
   scrollbar-color: var(--border-strong) transparent;
 }
 
+/* Display type: Geist at a light-semibold weight with tight tracking (as on peec.ai) */
+.font-display,
+.display {
+  font-family: var(--font-display);
+  font-weight: 520;
+  letter-spacing: -0.03em;
+  font-feature-settings: normal;
+}
+
+/* Blueprint rules: hairline frame around a centred column, used on marketing pages */
+.rules-x {
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+}
+.rule-t {
+  border-top: 1px solid var(--rule);
+}
+.rule-b {
+  border-bottom: 1px solid var(--rule);
+}
+.hatch {
+  background-image: repeating-linear-gradient(135deg, var(--rule) 0 1px, transparent 1px 7px);
+}
+.fade-b {
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
 .dot-grid {
-  background-image: radial-gradient(var(--border) 1px, transparent 1px);
-  background-size: 18px 18px;
+  background-image: radial-gradient(var(--border-strong) 0.8px, transparent 0.8px);
+  background-size: 16px 16px;
+}
+.line-grid {
+  background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 88px 88px;
 }
 
 /* React Flow theming */
@@ -253,4 +293,12 @@ body {
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+/* Grid items default to min-width:auto, so one long line (a URL, a title) stretches its column past the
+   viewport on phones. Let them shrink; an explicit min-w-* utility still wins. */
+@layer base {
+  .grid > * {
+    min-width: 0;
+  }
 }

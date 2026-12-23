@@ -4,7 +4,7 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy import DateTime, MetaData, String, event, func
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -29,6 +29,18 @@ def new_id() -> str:
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING)
+
+
+@event.listens_for(Base, "init", propagate=True)
+def _assign_id_on_construct(target, args, kwargs):
+    """Give string primary keys their value when the object is built, not at flush.
+
+    Code routinely does `db.add(obj)` then uses `obj.id` (audit log entries, related rows); with a
+    flush-time default that id would still be None at that point.
+    """
+    col = target.__table__.c.get("id")
+    if "id" not in kwargs and col is not None and col.primary_key and col.default is not None and isinstance(col.type, String):
+        kwargs["id"] = new_id()  # the init event allows altering kwargs in place
 
 
 class TimestampMixin:

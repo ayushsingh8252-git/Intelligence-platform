@@ -324,8 +324,7 @@ class ProposalPatch(BaseModel):
 @router.patch("/proposals/{pid}")
 async def patch_proposal(pid: str, body: ProposalPatch, c: Ctx = Depends(agency_ctx)):
     p = await get_proposal(c, pid)
-    if p.status in ("accepted", "rejected"):
-        raise HTTPException(400, "Decided proposals cannot be edited")
+    _editable(p)
     data = body.model_dump(exclude_unset=True)
     if "milestones" in data:
         total = sum(float(m.get("percent") or 0) for m in data["milestones"])
@@ -354,9 +353,15 @@ class ItemIn(BaseModel):
     rationale: str | None = None
 
 
+def _editable(p: Proposal) -> None:
+    if p.status in ("accepted", "rejected"):
+        raise HTTPException(400, "Decided proposals cannot be edited")
+
+
 @router.post("/proposals/{pid}/items")
 async def add_item(pid: str, body: ItemIn, c: Ctx = Depends(agency_ctx)):
     p = await get_proposal(c, pid)
+    _editable(p)
     if body.service_id and not await c.db.scalar(select(Service.id).where(Service.id == body.service_id, Service.workspace_id == c.ws_id)):
         raise not_found("Service")
     n = await c.db.scalar(select(func.count(ProposalItem.id)).where(ProposalItem.proposal_id == p.id)) or 0
@@ -369,6 +374,7 @@ async def add_item(pid: str, body: ItemIn, c: Ctx = Depends(agency_ctx)):
 @router.patch("/proposals/{pid}/items/{item_id}")
 async def update_item(pid: str, item_id: str, body: ItemIn, c: Ctx = Depends(agency_ctx)):
     p = await get_proposal(c, pid)
+    _editable(p)
     it = await c.db.scalar(select(ProposalItem).where(ProposalItem.id == item_id, ProposalItem.proposal_id == p.id))
     if not it:
         raise not_found("Item")
@@ -382,6 +388,7 @@ async def update_item(pid: str, item_id: str, body: ItemIn, c: Ctx = Depends(age
 @router.delete("/proposals/{pid}/items/{item_id}")
 async def delete_item(pid: str, item_id: str, c: Ctx = Depends(agency_ctx)):
     p = await get_proposal(c, pid)
+    _editable(p)
     await c.db.execute(delete(ProposalItem).where(ProposalItem.id == item_id, ProposalItem.proposal_id == p.id))
     p.pdf_path = None
     await c.db.commit()

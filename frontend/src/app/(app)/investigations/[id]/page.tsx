@@ -147,7 +147,7 @@ export default function InvestigationPage() {
             <ArrowLeft className="size-3" /> Investigations
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[22px] font-semibold tracking-tight">{i.business_name}</h1>
+            <h1 className="font-display text-[28px] leading-tight">{i.business_name}</h1>
             <StatusBadge status={i.status} />
             <Badge>{i.depth}</Badge>
           </div>

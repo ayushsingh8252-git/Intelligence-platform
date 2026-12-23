@@ -89,7 +89,10 @@ export function StudioTab({
           </span>
           <span className="flex items-center gap-1">
             <Lightbulb className="size-3.5" />
-            <b className="tabular text-fg">{Math.max(Object.values(studio.findingsBySeverity).reduce((a, b) => a + b, 0), inv.findings_count)}</b>{" "}
+            {/* while running, count findings as agents report them; once finished, the validated total (self-checks may withdraw some) */}
+            <b className="tabular text-fg">
+              {live ? Math.max(Object.values(studio.findingsBySeverity).reduce((a, b) => a + b, 0), inv.findings_count) : inv.findings_count}
+            </b>{" "}
             findings
           </span>
           <span className="tabular text-subtle">{events.length} events</span>

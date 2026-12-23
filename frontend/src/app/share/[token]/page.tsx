@@ -87,7 +87,7 @@ export default function SharePage() {
       <div className="grid min-h-dvh place-items-center p-6">
         <Card className="max-w-md p-8 text-center">
           <XCircle className="mx-auto size-8 text-subtle" />
-          <h1 className="mt-3 text-lg font-semibold">Link unavailable</h1>
+          <h1 className="mt-3 font-display text-[22px]">Link unavailable</h1>
           <p className="mt-1 text-sm text-muted">{state.error}</p>
         </Card>
       </div>
@@ -97,7 +97,7 @@ export default function SharePage() {
       <div className="grid min-h-dvh place-items-center bg-bg-subtle p-6">
         <Card className="w-full max-w-sm p-7">
           <Lock className="size-6 text-subtle" />
-          <h1 className="mt-3 text-lg font-semibold">Passcode required</h1>
+          <h1 className="mt-3 font-display text-[22px]">Passcode required</h1>
           <p className="mt-1 text-sm text-muted">The sender protected this document with a passcode.</p>
           <form
             className="mt-5 space-y-3"
@@ -107,7 +107,7 @@ export default function SharePage() {
               load(draft);
             }}
           >
-            <Input type="password" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Passcode" />
+            <Input type="password" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Passcode" aria-label="Passcode" />
             {state.wrong && <p className="text-xs text-err">That passcode didn’t work.</p>}
             <Button type="submit" variant="primary" className="w-full" disabled={draft.length < 4} loading={state.loading}>
               Open
@@ -161,7 +161,7 @@ function ReportView({ d }: { d: Extract<Share, { type: "report" }> }) {
         <div className="text-xs text-subtle">
           {d.number} · generated {date(d.generated_at)}
         </div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{d.title}</h1>
+        <h1 className="mt-1 font-display text-[28px] leading-tight">{d.title}</h1>
         <p className="text-sm text-muted">
           {d.business_name} · {host(d.url)}
         </p>
@@ -237,7 +237,7 @@ function ProposalView({
           {p.number}
           {p.valid_until && ` · valid until ${date(p.valid_until)}`}
         </div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{p.title}</h1>
+        <h1 className="mt-1 font-display text-[28px] leading-tight">{p.title}</h1>
         {p.client_info?.name && <p className="text-sm text-muted">Prepared for {p.client_info.name}</p>}
       </div>
       {p.status === "accepted" && (

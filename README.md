@@ -75,22 +75,50 @@ More detail:
 
 ## Tests
 
+### Backend (111 tests, about 30 seconds)
+
 ```bash
 cd backend
 python -m pytest -q
 ```
 
-57 tests cover:
-
 - **SSRF**: schemes, ports, private, loopback, metadata and IPv6 hosts, DNS answers pointing to private addresses,
   redirects to private targets, IP pinning, redirect caps, size caps.
 - **Auth and CSRF**: login and logout-everywhere.
 - **Isolation and RBAC**: tenant isolation across workspaces, client-viewer scoping, member restrictions, invitations
-  bound to an email address.
+  bound to an email address, task references checked against the caller's workspace.
 - **Share links**: passcodes, expiry, revocation, accepting a proposal only once, only client-visible findings shared.
-- **Failure handling**: private or unresolvable investigation targets, plan limits.
+- **Workflows**: clients, services, findings (filters, notes, CSV export, latest-run scope), tasks, proposals (catalogue
+  matching, totals, milestones that must add up to 100%, frozen once decided), branding and logo validation,
+  schedules, AI visibility projects, an empty dashboard that shows zeros rather than invented numbers.
+- **Live event stream**: replay from `Last-Event-ID`, gap filling when a live message skips ahead, and refusal of
+  unauthenticated clients (needs the API on :8000; skipped otherwise), plus recovery when Redis drops a slow
+  subscriber: missed events are refilled from Postgres, and the browser view skips stale frames.
+- **Units**: HTML parsing, link and page matching, scoring, roadmap fallback, proposal totals, citation stripping, the
+  LLM router's fallback, cooldown and structured-output repair (with a fake provider), JSON extraction.
 
 API tests run in-process against the database in `.env`, use throwaway accounts, and remove them afterwards.
+
+### Browser end-to-end (22 tests, about 10 minutes)
+
+With the full stack running (Postgres, Redis, API, worker and web), from the repository root:
+
+```bash
+backend/.venv/Scripts/python -m pytest e2e -q     # Windows
+backend/.venv/bin/python -m pytest e2e -q         # macOS / Linux
+```
+
+The suite drives Chromium through the real product:
+1. The public pages: landing page, links, login errors, the 404 page and the mobile layout.
+2. A fresh agency signs up and adds a client, a service and a task.
+3. It brands the workspace, including a rejected fake logo, and invites a client viewer.
+4. It runs a quick investigation of example.com and watches it live.
+5. It opens a finding using only the keyboard, then downloads the report PDF.
+6. It creates a proposal and shares it with a passcode. The client opens the link, accepts the proposal and lands in the portal.
+7. It checks the theme toggle, mobile navigation and sign-out.
+
+Every page is checked for console errors. The run uses its own throwaway accounts and deletes them at the end.
+The investigation step calls the configured LLM providers.
 
 ## Repository layout
 

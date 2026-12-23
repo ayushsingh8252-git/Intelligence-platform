@@ -6,7 +6,7 @@
 |---|---|
 | Postgres 16 | The only system of record: data, the job queue and the event log. Back it up. |
 | Redis 7 | Live event fan-out, frame cache and rate limits. Can be lost without losing data. |
-| API | `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --loop asyncio` behind a reverse proxy |
+| API | `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --loop asyncio --proxy-headers --forwarded-allow-ips <proxy IP>` behind a reverse proxy (see below) |
 | Worker | `python -m app.workers.runner`. Needs Chromium (`python -m playwright install --with-deps chromium`). Scale horizontally. |
 | Web | `npm run build && npm run start` (Next.js). Set `API_INTERNAL_URL` to the API's internal address. |
 | Storage | `backend/data/` (screenshots, recordings, PDFs, logos). Use a persistent volume shared by API and workers. |
@@ -25,6 +25,11 @@ REDIS_URL=redis://…
 ```
 
 ## Reverse proxy
+
+Rate limits (sign-up, login, password reset, new investigations) count per client IP. Behind a proxy, uvicorn
+only sees the proxy's address, so every visitor would share one counter. Have the proxy set `X-Forwarded-For`, and
+start uvicorn with `--proxy-headers --forwarded-allow-ips <the proxy's IP>` so it uses the real client address.
+Never trust forwarded headers from arbitrary sources (`*`) when the API is reachable directly.
 
 Serve web and API from one origin:
 

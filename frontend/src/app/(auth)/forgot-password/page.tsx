@@ -31,7 +31,7 @@ export default function ForgotPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
+      <h1 className="font-display text-[28px] leading-tight">Reset your password</h1>
       <p className="mt-1 text-sm text-muted">We&apos;ll send a reset link that is valid for one hour.</p>
       {state ? (
         <div className="mt-8 space-y-4">

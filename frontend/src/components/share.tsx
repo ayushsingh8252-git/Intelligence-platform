@@ -109,7 +109,7 @@ export function ShareModal({
           </div>
         )}
         <div>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle">Existing links</h4>
+          <h4 className="mb-2 text-[12.5px] font-medium text-subtle">Existing links</h4>
           <ul className="divide-y divide-border rounded-lg border border-border">
             {(list.data ?? []).map((l) => {
               const expired = new Date(l.expires_at) < new Date();

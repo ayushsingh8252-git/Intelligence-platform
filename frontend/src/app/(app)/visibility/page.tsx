@@ -53,7 +53,7 @@ export default function VisibilityPage() {
                     <div className="text-xs text-subtle">{[p.brand_domain, p.city].filter(Boolean).join(" · ")}</div>
                   </div>
                   <div className="text-right">
-                    <div className="tabular text-2xl font-semibold">{rate === null ? "—" : `${rate}%`}</div>
+                    <div className="tabular font-display text-[28px]">{rate === null ? "—" : `${rate}%`}</div>
                     <div className="text-[11px] text-subtle">mention rate</div>
                   </div>
                 </div>

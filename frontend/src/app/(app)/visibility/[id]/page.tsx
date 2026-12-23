@@ -165,7 +165,7 @@ export default function VisibilityProjectPage() {
       </Link>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">{p.brand_name}</h1>
+          <h1 className="font-display text-[28px] leading-tight">{p.brand_name}</h1>
           <p className="mt-1 text-[13px] text-muted">
             {[p.brand_domain, p.industry, [p.city, p.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
             {p.aliases.length > 0 && ` · also matched as ${p.aliases.join(", ")}`}
@@ -196,7 +196,7 @@ export default function VisibilityProjectPage() {
               </div>
               {pv.connected && on ? (
                 <>
-                  <div className="tabular mt-2 text-2xl font-semibold">{bp ? `${pct(bp.brand_mentions, bp.responses)}%` : "—"}</div>
+                  <div className="tabular font-display mt-2 text-[28px]">{bp ? `${pct(bp.brand_mentions, bp.responses)}%` : "—"}</div>
                   <div className="text-[11px] text-subtle">{bp ? `mentioned in ${bp.brand_mentions} of ${bp.responses} answers (last run)` : "no completed run yet"}</div>
                 </>
               ) : (
@@ -407,7 +407,7 @@ export default function VisibilityProjectPage() {
             {open.response_text && <div className="whitespace-pre-wrap rounded-lg border border-border bg-bg-subtle p-3 leading-relaxed">{open.response_text}</div>}
             {open.competitor_mentions.length > 0 && (
               <div>
-                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle">Competitors mentioned</div>
+                <div className="mb-1 text-[12.5px] font-medium text-subtle">Competitors mentioned</div>
                 <div className="flex flex-wrap gap-1.5">
                   {open.competitor_mentions.map((c) => (
                     <Badge key={c.name}>
@@ -420,7 +420,7 @@ export default function VisibilityProjectPage() {
             )}
             {open.citations.length > 0 && (
               <div>
-                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle">Citations</div>
+                <div className="mb-1 text-[12.5px] font-medium text-subtle">Citations</div>
                 <ul className="space-y-1">
                   {open.citations.map((c, i) => (
                     <li key={i}>

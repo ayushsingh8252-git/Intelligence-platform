@@ -146,7 +146,7 @@ export default function NewInvestigationPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-6">
-        <h1 className="text-[22px] font-semibold tracking-tight">New investigation</h1>
+        <h1 className="font-display text-[28px] leading-tight">New investigation</h1>
         <p className="mt-1 text-sm text-muted">
           A brief helps the agents interpret the site. Only the website and business name are required; everything else sharpens the analysis.
         </p>
@@ -189,7 +189,7 @@ export default function NewInvestigationPage() {
             <Field label="Business name" htmlFor="bn" error={errors.business_name}>
               <Input id="bn" value={f.business_name} onChange={(e) => set("business_name", e.target.value)} />
             </Field>
-            <Field label="Client" hint="Link to an existing client, or a new client record is created automatically.">
+            <Field label="Client" hint="Link to an existing client. Otherwise we match one by website, or create a new client record.">
               <Select value={f.client_id} onChange={(e) => set("client_id", e.target.value)}>
                 <option value="">Create a new client from this brief</option>
                 {(clients.data ?? []).map((c) => (

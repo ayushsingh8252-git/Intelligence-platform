@@ -8,7 +8,7 @@ import { Check, MapPin, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { date } from "@/lib/format";
 import { useWsKey } from "@/lib/session";
-import { Badge, Card, CardHeader, EmptyState, ErrorState, KV, LoadingBlock, PageHeader, Unavailable } from "@/components/ui";
+import { Card, CardHeader, EmptyState, ErrorState, KV, LoadingBlock, PageHeader, Unavailable } from "@/components/ui";
 
 const PointsMap = dynamic(() => import("@/components/map"), { ssr: false, loading: () => <div className="h-[380px] animate-pulse rounded-lg bg-bg-muted" /> });
 
@@ -104,7 +104,7 @@ export default function LocalPage() {
                       )
                     )}
                     {gbpUnavailable && (
-                      <Badge>Google Business Profile completeness requires owner authorisation</Badge>
+                      <p className="text-[12px] text-subtle">Google Business Profile completeness requires owner authorisation.</p>
                     )}
                   </div>
                 </Card>

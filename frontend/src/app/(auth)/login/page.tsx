@@ -42,7 +42,7 @@ export default function LoginPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+      <h1 className="font-display text-[28px] leading-tight">Sign in</h1>
       <p className="mt-1 text-sm text-muted">Welcome back. Sign in to your agency workspace.</p>
       <form onSubmit={submit} className="mt-8 space-y-4">
         {error && <Callout tone="err">{error}</Callout>}
