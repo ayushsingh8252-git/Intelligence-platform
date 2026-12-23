@@ -3,6 +3,7 @@
 import { SessionProvider } from "@/lib/session";
 import { AppShell } from "@/components/shell";
 import { Logo } from "@/components/logo";
+import { Assistant } from "@/components/assistant/assistant";
 
 function Splash() {
   return (
@@ -19,6 +20,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider fallback={<Splash />}>
       <AppShell>{children}</AppShell>
+      <Assistant />
     </SessionProvider>
   );
 }

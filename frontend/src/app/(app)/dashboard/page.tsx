@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Briefcase, CheckCircle2, Clock, FileText, Radar, Wallet } from "lucide-react";
+import { QuickStart } from "@/components/quick-start";
 import { api } from "@/lib/api";
 import { CATEGORY_LABELS, ago, host, isTerminal } from "@/lib/format";
 import { useSession, useWsKey } from "@/lib/session";
@@ -13,16 +14,16 @@ import {
   Button,
   Card,
   CardHeader,
-  EmptyState,
   ErrorState,
-  LoadingBlock,
   PageHeader,
   ScoreRing,
   Segmented,
   Select,
   SeverityBadge,
+  Skeleton,
   Stat,
   StatusBadge,
+  stagger,
 } from "@/components/ui";
 
 interface Dashboard {
@@ -88,6 +89,7 @@ export default function DashboardPage() {
   });
   const d = q.data;
   const first = me.user.name.split(" ")[0];
+  const empty = !!d && d.stats.investigations === 0 && d.recent.length === 0 && !client;
 
   return (
     <div>
@@ -95,6 +97,7 @@ export default function DashboardPage() {
         title={`Welcome back, ${first}`}
         description={`${workspace.brand_name || workspace.name} — what your agents found, what's running, and what needs attention.`}
         actions={
+          !empty && (
           <>
             <Select className="h-8 w-44" value={client} onChange={(e) => setClient(e.target.value)} aria-label="Client filter">
               <option value="">All clients</option>
@@ -114,36 +117,49 @@ export default function DashboardPage() {
               ]}
             />
           </>
+          )
         }
       />
+      {canRun && !empty && (
+        <div className="enter mb-7" style={stagger(2)}>
+          <QuickStart size="md" hotkey placeholder="Investigate a website: paste a link and press Enter" />
+        </div>
+      )}
       {q.isLoading ? (
-        <LoadingBlock rows={8} />
+        <DashboardSkeleton />
       ) : q.error ? (
         <ErrorState error={q.error} retry={() => q.refetch()} />
-      ) : d && d.stats.investigations === 0 && d.recent.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={Radar}
-            title="Run your first investigation"
-            description="Point the agent team at a client website. You'll watch the crawl, the live browser and every agent's reasoning, then get findings, a roadmap, a report and a proposal."
-            action={
-              canRun ? (
-                <Button variant="primary" href="/investigations/new">
-                  New investigation
-                </Button>
-              ) : undefined
-            }
-          />
+      ) : empty ? (
+        <Card className="enter relative overflow-hidden">
+          <div className="dot-grid fade-b pointer-events-none absolute inset-0 opacity-70" aria-hidden />
+          <div className="relative mx-auto flex max-w-xl flex-col items-center px-5 py-16 text-center sm:py-20">
+            <div className="mb-4 grid size-11 place-items-center rounded-2xl border border-border bg-surface shadow-card">
+              <Radar className="size-5" />
+            </div>
+            <h2 className="font-display text-[26px] leading-tight sm:text-[30px]">Run your first investigation</h2>
+            <p className="mt-2 max-w-md text-[14px] text-muted">
+              Paste a client&apos;s website. You&apos;ll watch the crawl, the live browser and every agent&apos;s reasoning, then get findings, a roadmap,
+              a report and a proposal.
+            </p>
+            {canRun ? (
+              <div className="mt-8 w-full text-left">
+                <QuickStart autoFocus />
+              </div>
+            ) : (
+              <p className="mt-6 text-[13px] text-subtle">Ask a workspace owner for permission to run investigations.</p>
+            )}
+          </div>
         </Card>
       ) : (
         d && (
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <Stat label="Clients" value={d.stats.clients} icon={Briefcase} href="/clients" />
-              <Stat label="Investigations" value={d.stats.investigations} hint={`last ${days} days`} icon={Radar} href="/investigations" />
-              <Stat label="Completed" value={d.stats.completed} icon={CheckCircle2} hint={`${d.stats.pending} running or queued`} />
-              <Stat label="Reports ready" value={d.stats.reports} icon={FileText} href="/reports" />
+              <Stat index={0} label="Clients" value={d.stats.clients} icon={Briefcase} href="/clients" />
+              <Stat index={1} label="Investigations" value={d.stats.investigations} hint={`last ${days} days`} icon={Radar} href="/investigations" />
+              <Stat index={2} label="Completed" value={d.stats.completed} icon={CheckCircle2} hint={`${d.stats.pending} running or queued`} />
+              <Stat index={3} label="Reports ready" value={d.stats.reports} icon={FileText} href="/reports" />
               <Stat
+                index={4}
                 label="Proposals"
                 value={d.stats.proposals}
                 icon={Wallet}
@@ -158,13 +174,13 @@ export default function DashboardPage() {
               />
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+            <div className="enter grid gap-4 lg:grid-cols-[1.6fr_1fr]" style={stagger(5)}>
               <Card>
                 <CardHeader title="Recent investigations" action={<Button size="sm" variant="ghost" href="/investigations">View all</Button>} />
                 <ul className="divide-y divide-border">
-                  {d.recent.map((i) => (
-                    <li key={i.id}>
-                      <Link href={`/investigations/${i.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-bg-subtle">
+                  {d.recent.map((i, n) => (
+                    <li key={i.id} className="enter-row" style={stagger(n)}>
+                      <Link href={`/investigations/${i.id}`} className="group flex items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-bg-subtle">
                         {i.scores?.overall != null ? <ScoreRing value={i.scores.overall} size={38} /> : <div className="grid size-[38px] place-items-center rounded-full bg-bg-muted"><Clock className="size-4 text-subtle" /></div>}
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[13.5px] font-medium">{i.business_name}</div>
@@ -204,13 +220,16 @@ export default function DashboardPage() {
               </Card>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+            <div className="enter grid gap-4 lg:grid-cols-[1.6fr_1fr]" style={stagger(6)}>
               <Card>
                 <CardHeader title="High-priority open findings" description="Critical and high severity, ranked by priority score" action={<Button size="sm" variant="ghost" href="/findings?severity=critical,high">All findings</Button>} />
                 <ul className="divide-y divide-border">
-                  {d.high_priority.map((f) => (
-                    <li key={f.id}>
-                      <Link href={`/investigations/${f.investigation_id}?tab=findings`} className="flex items-start gap-3 px-5 py-3 hover:bg-bg-subtle">
+                  {d.high_priority.map((f, n) => (
+                    <li key={f.id} className="enter-row" style={stagger(n)}>
+                      <Link
+                        href={`/investigations/${f.investigation_id}?tab=findings`}
+                        className="flex items-start gap-3 px-5 py-3 transition-colors duration-150 hover:bg-bg-subtle"
+                      >
                         <SeverityBadge severity={f.severity} />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[13px] font-medium">{f.title}</div>
@@ -228,8 +247,8 @@ export default function DashboardPage() {
               <Card>
                 <CardHeader title="Team activity" />
                 <ul className="space-y-0 px-5 py-2">
-                  {d.activity.map((a) => (
-                    <li key={a.id} className="flex gap-2.5 py-2 text-[12.5px]">
+                  {d.activity.map((a, n) => (
+                    <li key={a.id} className="enter-row flex gap-2.5 py-2 text-[12.5px]" style={stagger(n)}>
                       <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-border-strong" />
                       <div className="min-w-0">
                         <span className="font-medium">{a.user_name ?? "System"}</span> <span className="text-muted">{activityText(a)}</span>
@@ -247,6 +266,42 @@ export default function DashboardPage() {
           </div>
         )
       )}
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-5" role="status" aria-label="Loading dashboard">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="rounded-xl border border-border p-4">
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="mt-4 h-7 w-12" />
+            <Skeleton className="mt-3 h-3 w-24" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        {[0, 1].map((c) => (
+          <div key={c} className="rounded-xl border border-border">
+            <div className="border-b border-border px-5 py-4">
+              <Skeleton className="h-4 w-40" />
+            </div>
+            <div className="space-y-4 p-5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <Skeleton className="size-9 shrink-0 rounded-full" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-3.5 w-2/3" />
+                    <Skeleton className="h-3 w-1/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

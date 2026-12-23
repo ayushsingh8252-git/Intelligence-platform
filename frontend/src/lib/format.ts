@@ -14,6 +14,8 @@ export const AGENT_META: Record<string, { name: string; short: string; role: str
   geo: { name: "GEO", short: "GEO", role: "Entity clarity, citations, AI accessibility" },
   local: { name: "Local SEO & Maps", short: "LOC", role: "NAP, location pages, local signals" },
   competitor: { name: "Competitor Intelligence", short: "CMP", role: "Discovers and compares competitors" },
+  serp: { name: "SERP Intelligence", short: "SRP", role: "Google results for the site's services, via SerpApi" },
+  keywords: { name: "Keyword Research", short: "KWR", role: "Search intent, questions and content opportunities" },
   conversion: { name: "Conversion Audit", short: "CVR", role: "CTAs, forms, trust, enquiry paths" },
   automation: { name: "AI Automation", short: "AUT", role: "Where AI automation creates value" },
   strategist: { name: "Growth Strategist", short: "STR", role: "Synthesis, prioritisation, roadmap" },
@@ -28,6 +30,8 @@ export const MODULE_LABELS: Record<string, { label: string; hint: string }> = {
   ai_visibility: { label: "AI visibility signals", hint: "Grounded third-party mentions (full tracking in AI Visibility)" },
   local_seo: { label: "Local SEO & Maps", hint: "NAP consistency, LocalBusiness markup, location pages, maps" },
   competitors: { label: "Competitors", hint: "Discover and compare real competitors from search evidence" },
+  serp: { label: "Google search results", hint: "Where the site ranks for its services, via SerpApi (uses search credits)" },
+  keywords: { label: "Keyword research", hint: "Questions, related searches, intent and content opportunities from Google" },
   conversion: { label: "Conversion", hint: "CTAs, forms, trust signals and enquiry paths in a real browser" },
   automation: { label: "AI automation", hint: "Where automation could save time, priced from your catalogue" },
 };

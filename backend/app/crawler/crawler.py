@@ -57,6 +57,27 @@ class CrawlResult:
     known_urls: list[str] = field(default_factory=list)  # sitemap + discovered internal URLs (not persisted in full)
 
 
+def robots_disallows_all(text: str) -> bool:
+    """True when the group for `User-agent: *` contains `Disallow: /`. Linear line scan (no backtracking regex)."""
+    agents: list[str] = []
+    in_rules = False
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if ":" not in line:
+            continue
+        field, value = (x.strip() for x in line.split(":", 1))
+        field = field.lower()
+        if field == "user-agent":
+            if in_rules:  # a new group starts
+                agents, in_rules = [], False
+            agents.append(value)
+        elif field in ("disallow", "allow"):
+            in_rules = True
+            if field == "disallow" and value == "/" and "*" in agents:
+                return True
+    return False
+
+
 def strip_tracking(url: str) -> str:
     p = urlsplit(url)
     q = "&".join(x for x in p.query.split("&") if x and not re.match(r"(utm_|fbclid|gclid|mc_)", x))
@@ -99,7 +120,7 @@ class SiteCrawler:
             rp.parse(text.splitlines())
             self.robots = rp
             sitemaps = re.findall(r"(?im)^\s*sitemap:\s*(\S+)", text)
-            disallow_all = bool(re.search(r"(?ims)user-agent:\s*\*\s*(?:\n(?!user-agent).*)*?\n\s*disallow:\s*/\s*$", text))
+            disallow_all = robots_disallows_all(text)
             ai_rules = {}
             for bot in AI_CRAWLERS:
                 ai_rules[bot] = "allowed" if rp.can_fetch(bot, base + "/") else "blocked"

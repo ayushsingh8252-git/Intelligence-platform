@@ -31,6 +31,7 @@ import {
 } from "@/components/ui";
 import { HBarList } from "@/components/charts";
 import { ProjectForm, type VisProject, type VisProvider } from "@/components/visibility";
+import { ProviderIcon } from "@/components/brand-icons";
 
 interface Prompt {
   id: string;
@@ -190,8 +191,11 @@ export default function VisibilityProjectPage() {
           const bp = latestDone?.summary.by_provider?.[pv.key];
           return (
             <div key={pv.key} className={cn("rounded-xl border p-3.5", pv.connected ? "border-border bg-surface shadow-card" : "border-dashed border-border bg-bg-subtle")}>
-              <div className="flex items-center justify-between text-[12.5px] font-medium">
-                {pv.label}
+              <div className="flex items-center justify-between gap-2 text-[12.5px] font-medium">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <ProviderIcon provider={pv.key} className={cn("size-4 shrink-0", !pv.connected && "text-subtle")} />
+                  <span className="truncate">{pv.label}</span>
+                </span>
                 {!pv.connected ? <Badge>Not connected</Badge> : !on ? <Badge>Off</Badge> : pv.grounded ? <Badge tone="accent">grounded</Badge> : null}
               </div>
               {pv.connected && on ? (
@@ -344,7 +348,10 @@ export default function VisibilityProjectPage() {
                 <Th>Prompt</Th>
                 {provs.map((pv) => (
                   <Th key={pv} className="text-center">
-                    {provLabel(pv)}
+                    <span className="inline-flex items-center gap-1.5">
+                      <ProviderIcon provider={pv} className="size-3.5 shrink-0" />
+                      {provLabel(pv)}
+                    </span>
                   </Th>
                 ))}
               </tr>
@@ -396,8 +403,14 @@ export default function VisibilityProjectPage() {
         {open && (
           <div className="space-y-4 p-5 text-[13px]">
             <div className="flex flex-wrap gap-1.5">
-              <Badge>{provLabel(open.provider)}</Badge>
-              <Badge>{open.model}</Badge>
+              <Badge>
+                <ProviderIcon provider={open.provider} className="size-3" />
+                {provLabel(open.provider)}
+              </Badge>
+              <Badge>
+                <ProviderIcon provider={open.model} className="size-3" />
+                {open.model}
+              </Badge>
               <Badge>{duration(open.latency_ms)}</Badge>
               {open.sentiment && <Badge tone={open.sentiment === "positive" ? "ok" : open.sentiment === "negative" ? "err" : "neutral"}>{open.sentiment}</Badge>}
               {open.brand_mentioned ? <Badge tone="ok">Brand mentioned at position {open.brand_position ?? "?"}</Badge> : <Badge>Brand not mentioned</Badge>}

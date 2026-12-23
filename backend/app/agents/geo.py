@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections import Counter
 from typing import Any
@@ -128,22 +129,43 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
             evidence={"type": "url_scan", "description": "No crawled URL matched about/team/company."},
             business_impact="Fewer explicit expertise and identity signals.", recommended_action="Publish an About page with team, history and credentials.", effort="low"))
 
-    # ---- external mentions via grounded search (real provider measurement)
-    mentions: list[dict] = []
+    # ---- external mentions via grounded search (real provider measurement) and the AI entity analysis are
+    # independent, so both remote calls run at the same time.
     own = canonical_host(urlsplit(s.crawl.get("final_root_url") or inv.url).hostname or "")
-    async with r.tool("grounded_web_search", f"third-party sources mentioning {inv.business_name}") as t:
-        try:
-            res, cites = await grounded_search(
-                f"What independent third-party websites (directories, review sites, news, listings) mention the business "
-                f"'{inv.business_name}' ({own}){' in ' + inv.city if inv.city else ''}? List the sources.",
-                r.llm, "geo third-party mentions")
-            mentions = [c for c in cites if own not in c["domain"]]
-            t["summary"] = f"{len(cites)} grounded sources, {len(mentions)} third-party ({res.provider}:{res.model})"
-            s.mark("grounded_search", "available", f"{res.provider}:{res.model} with Google Search grounding")
-        except LLMUnavailable as e:
-            t["summary"] = f"Unavailable: {str(e)[:120]}"
-            s.mark("grounded_search", "unavailable", str(e)[:200])
-            await r.warn("Grounded web search unavailable; third-party mention check skipped.")
+
+    async def mentions_search() -> list[dict]:
+        async with r.tool("grounded_web_search", f"third-party sources mentioning {inv.business_name}") as t:
+            try:
+                res, cites = await grounded_search(
+                    f"What independent third-party websites (directories, review sites, news, listings) mention the business "
+                    f"'{inv.business_name}' ({own}){' in ' + inv.city if inv.city else ''}? List the sources.",
+                    r.llm, "geo third-party mentions")
+                found = [c for c in cites if own not in c["domain"]]
+                t["summary"] = f"{len(cites)} grounded sources, {len(found)} third-party ({res.provider}:{res.model})"
+                s.mark("grounded_search", "available", f"{res.provider}:{res.model} with Google Search grounding")
+                return found
+            except LLMUnavailable as e:
+                t["summary"] = f"Unavailable: {str(e)[:120]}"
+                s.mark("grounded_search", "unavailable", str(e)[:200])
+                await r.warn("Grounded web search unavailable; third-party mention check skipped.")
+                return []
+
+    async def entity_analysis():
+        async with r.tool("llm_entity_analysis", "entity clarity and citation-worthiness") as t:
+            try:
+                out, res = await structured(
+                    GEOAnalysis, GROUNDING_RULES + " You are the GEO (Generative Engine Optimization) specialist. A website audit "
+                    "cannot establish whether AI assistants recommend a brand; do not claim it.",
+                    f"BUSINESS\n{business_brief(s)}\n\nORGANIZATION MARKUP\n{str(merged)[:1500]}\n\nPAGES\n{digest_pages(s, 8, 700, prefer='about|team|home|service')}",
+                    tier="fast", ctx=r.llm, purpose="geo analysis", max_tokens=4000)
+                t["summary"] = f"{len(out.findings)} findings ({res.provider}:{res.model})"
+                return out, f"{res.provider}:{res.model}"
+            except LLMUnavailable as e:
+                t["summary"] = f"LLM unavailable: {str(e)[:120]}"
+                await r.warn("AI entity analysis skipped: no model available.")
+                return None, None
+
+    mentions, (analysis, model) = await asyncio.gather(mentions_search(), entity_analysis())
     if "grounded_search" in s.availability and s.availability["grounded_search"]["status"] == "available":
         await r.finding(FindingDraft(check_id="third_party_mentions", category="geo",
             kind="opportunity" if len(mentions) < 5 else "issue",
@@ -154,20 +176,6 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
             business_impact="Generative engines lean on third-party sources; few independent mentions limits citation potential.",
             recommended_action="Build consistent profiles and earn mentions on reputable directories and industry publications.", effort="medium"))
 
-    analysis = None
-    model = None
-    async with r.tool("llm_entity_analysis", "entity clarity and citation-worthiness") as t:
-        try:
-            analysis, res = await structured(
-                GEOAnalysis, GROUNDING_RULES + " You are the GEO (Generative Engine Optimization) specialist. A website audit "
-                "cannot establish whether AI assistants recommend a brand; do not claim it.",
-                f"BUSINESS\n{business_brief(s)}\n\nORGANIZATION MARKUP\n{str(merged)[:1500]}\n\nPAGES\n{digest_pages(s, 8, 700, prefer='about|team|home|service')}",
-                tier="fast", ctx=r.llm, purpose="geo analysis", max_tokens=4000)
-            model = f"{res.provider}:{res.model}"
-            t["summary"] = f"{len(analysis.findings)} findings ({model})"
-        except LLMUnavailable as e:
-            t["summary"] = f"LLM unavailable: {str(e)[:120]}"
-            await r.warn("AI entity analysis skipped: no model available.")
     if analysis:
         await save_ai_findings(r, s, analysis.findings, "geo", "geo_ai", model or "")
 

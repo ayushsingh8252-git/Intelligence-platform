@@ -40,6 +40,17 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
     services = (s.outputs.get("content") or {}).get("data", {}).get("services", [])
     if services:
         await r.message("content", f"Received {len(services)} mapped services; using them to target missing questions.", kind="ack")
+    # questions Google itself shows for the audit's service searches ("People also ask"), as observed evidence
+    paa: list[dict] = []
+    for x in s.serp_results():
+        if x["kind"] == "brand":
+            continue
+        for q in x["result"].get("people_also_ask") or []:
+            if q.get("question") and q["question"].lower() not in {p["question"].lower() for p in paa}:
+                paa.append({"question": q["question"], "query": x["query"], "source": "Google People also ask (SerpApi)",
+                            "collected_at": x["result"].get("fetched_at")})
+    if paa:
+        await r.message("serp", f"Received {len(paa)} People-also-ask questions from Google; checking which the site answers.", kind="ack")
 
     faq_schema = [p["url"] for p in html if "FAQPage" in (p.get("schema_types") or [])]
     qh = {p["url"]: (p.get("signals") or {}).get("question_headings", []) for p in html}
@@ -86,6 +97,8 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
                 AEOAnalysis, GROUNDING_RULES + " You are the AEO (Answer Engine Optimization) specialist. Do not claim FAQ "
                 "schema improves rankings or guarantees inclusion in answer engines.",
                 f"BUSINESS\n{business_brief(s)}\n\nSERVICES MAPPED BY CONTENT AGENT\n{json.dumps(services)[:2500]}\n\n"
+                + (f"QUESTIONS GOOGLE SHOWS FOR THESE SERVICES (People also ask; prefer these as missing questions when the "
+                   f"site does not answer them)\n{json.dumps([p['question'] for p in paa[:15]])}\n\n" if paa else "") +
                 f"EXISTING QUESTION HEADINGS\n{json.dumps(with_q)[:2500]}\n\nPAGES\n{digest_pages(s, 10, 600, prefer='service|faq|about')}",
                 tier="fast", ctx=r.llm, purpose="aeo analysis", max_tokens=5000)
             model = f"{res.provider}:{res.model}"
@@ -102,6 +115,7 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
               "missing_questions": analysis.missing_questions if analysis else [],
               "suggested_faqs": [f.model_dump() for f in analysis.suggested_faqs] if analysis else [],
               "content_briefs": [b.model_dump() for b in analysis.content_briefs] if analysis else [],
+              "people_also_ask": paa[:20],
               "note": "FAQ drafts use only on-site facts and require business review before publishing."},
         pages_checked=len(html), partial=analysis is None,
     )

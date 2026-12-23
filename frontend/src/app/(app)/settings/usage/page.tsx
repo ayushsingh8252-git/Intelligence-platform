@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { num } from "@/lib/format";
 import { useWsKey } from "@/lib/session";
 import { DailyColumns } from "@/components/charts";
+import { SerpUsageSection } from "@/components/serp/usage";
 import { Badge, Bar, Card, CardHeader, EmptyState, ErrorState, LoadingBlock, Stat, Table, Td, Th } from "@/components/ui";
 
 interface Usage {
@@ -17,6 +18,15 @@ interface Usage {
 }
 
 export default function UsageSettings() {
+  return (
+    <div className="space-y-5">
+      <WorkspaceUsage />
+      <SerpUsageSection />
+    </div>
+  );
+}
+
+function WorkspaceUsage() {
   const q = useQuery({ queryKey: useWsKey("usage"), queryFn: () => api<Usage>("/workspaces/current/usage") });
   if (q.isLoading) return <LoadingBlock rows={6} />;
   if (q.error) return <ErrorState error={q.error} />;

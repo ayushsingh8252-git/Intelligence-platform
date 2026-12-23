@@ -8,6 +8,7 @@ import { Check, MapPin, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { date } from "@/lib/format";
 import { useWsKey } from "@/lib/session";
+import { LocalPackEvidence } from "@/components/serp/local-pack";
 import { Card, CardHeader, EmptyState, ErrorState, KV, LoadingBlock, PageHeader, Unavailable } from "@/components/ui";
 
 const PointsMap = dynamic(() => import("@/components/map"), { ssr: false, loading: () => <div className="h-[380px] animate-pulse rounded-lg bg-bg-muted" /> });
@@ -83,6 +84,9 @@ export default function LocalPage() {
                     <KV k="Phone numbers published" v={phones.length ? `${phones.length} distinct` : "None found"} />
                     <KV k="Addresses in schema" v={r.schema_addresses?.length ?? 0} />
                     <KV k="Geocode" v={r.location ? `${r.location.precision ?? ""} via ${r.location.source ?? "OSM"}` : "Not found"} />
+                  </div>
+                  <div className="border-t border-border p-4">
+                    <LocalPackEvidence invId={r.investigation_id} ownName={r.business_name} />
                   </div>
                   <div className="space-y-2 border-t border-border p-4">
                     {r.places?.length ? (

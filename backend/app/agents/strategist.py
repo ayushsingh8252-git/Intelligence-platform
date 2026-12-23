@@ -105,6 +105,25 @@ def fallback_roadmap(findings: list[dict]) -> list[dict]:
     return out
 
 
+def search_visibility(s: SharedState) -> dict:
+    """Compact SERP / keyword evidence for the synthesis (observed Google results only; no volumes)."""
+    serp = (s.outputs.get("serp") or {}).get("data") or {}
+    kw = (s.outputs.get("keywords") or {}).get("data") or {}
+    if serp.get("status") != "available":
+        return {"status": serp.get("status") or "not_run", "reason": serp.get("reason")}
+    return {
+        "status": "available", "source": serp.get("source"), "collected_at": serp.get("collected_at"),
+        "searches": [{"query": q["query"], "kind": q["kind"], "own_position": q["own_position"]} for q in serp.get("queries", [])],
+        "local_pack": serp.get("local"),
+        "serp_competitors": [{"name": c.get("name"), "classification": c.get("classification"), "relevance": c.get("relevance")}
+                             for c in ((s.outputs.get("competitor") or {}).get("data") or {}).get("competitors", [])
+                             if c.get("source") == "serp"],
+        "high_opportunity_keywords": [{"keyword": k["keyword"], "intent": k["intent"], "reason": k["opportunity_reason"]}
+                                      for k in kw.get("keywords", []) if k.get("opportunity") == "high"][:12],
+        "content_opportunities": [{"title": o["title"], "format": o["format"]} for o in kw.get("content_opportunities", [])][:8],
+    }
+
+
 async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
     await r.status("working", f"Scoring and prioritising {len(s.findings)} validated findings")
     findings = s.findings
@@ -127,6 +146,10 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
     ranked = sorted(findings, key=lambda f: -f["priority_score"])
     compact = [{"id": f["id"], "title": f["title"], "category": f["category"], "kind": f["kind"], "severity": f["severity"],
                 "effort": f["effort"], "priority": f["priority_score"], "evidence_type": f["evidence_type"]} for f in ranked[:50]]
+    visibility = search_visibility(s)
+    if visibility["status"] == "available":
+        await r.message("keywords", f"Using Google search evidence: {len(visibility['searches'])} searches, "
+                        f"{len(visibility['high_opportunity_keywords'])} high-opportunity keywords.", kind="ack")
     await r.message("orchestrator", f"Received {len(findings)} findings from specialists; requesting synthesis.", kind="ack")
     syn = None
     model = None
@@ -136,8 +159,11 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
                 Synthesis,
                 "You are the Growth Strategist synthesising a multi-agent website investigation. Use ONLY the findings "
                 "provided; reference them by id. Distinguish verified checks from AI interpretations. Never invent metrics, "
-                "rankings, traffic or ROI. Roadmap must be specific to these findings, not generic advice.",
+                "rankings, traffic or ROI. Roadmap must be specific to these findings, not generic advice. SEARCH VISIBILITY "
+                "is observed Google results for this audit's searches (positions as collected, no search volumes): use it to "
+                "prioritise service, location and content work, citing the relevant finding ids.",
                 f"BUSINESS\n{business_brief(s)}\n\nAREA SCORES (internal index): {area_scores}\nSEVERITY COUNTS: {counts}\n\n"
+                f"SEARCH VISIBILITY (SerpApi · Google)\n{json.dumps(visibility, default=str)[:4000]}\n\n"
                 f"FINDINGS (ranked by priority)\n{json.dumps(compact)}",
                 tier="smart", ctx=r.llm, purpose="strategist synthesis", max_tokens=7000)
             model = f"{res.provider}:{res.model}"
@@ -177,7 +203,7 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
         summary=f"Prioritised {len(findings)} findings into {len(roadmap)} roadmap actions.",
         data={"partial_areas": partial_areas, "executive_summary": summary_text, "overall_assessment": assessment, "themes": themes,
               "commercial_opportunities": commercial, "area_scores": area_scores, "overall_score": overall,
-              "severity_counts": counts, "methodology": METHODOLOGY, "synthesis_model": model,
+              "severity_counts": counts, "methodology": METHODOLOGY, "synthesis_model": model, "search_visibility": visibility,
               "top_findings": [f["id"] for f in ranked[:10]]},
         partial=syn is None,
     )

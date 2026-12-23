@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, animate, motion, useInView, useReducedMotion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, Info, Loader2, PlugZap, X, XCircle } from "lucide-react";
 import {
   cn,
@@ -20,11 +20,11 @@ type BtnVariant = "primary" | "secondary" | "ghost" | "danger" | "accent" | "out
 type BtnSize = "xs" | "sm" | "md" | "lg";
 
 const btnBase =
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-[background-color,border-color,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-50 select-none";
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-[var(--ease)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 select-none";
 const btnVariants: Record<BtnVariant, string> = {
-  primary: "bg-fg text-bg hover:bg-fg/88 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]",
+  primary: "bg-fg text-bg hover:bg-fg/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(0_0_0/0.12)]",
   accent: "bg-accent text-accent-fg hover:bg-accent-hover shadow-card",
-  secondary: "bg-surface text-fg border border-border hover:border-border-strong hover:bg-bg-subtle shadow-[0_1px_2px_rgb(0_0_0/0.05)]",
+  secondary: "bg-surface text-fg border border-border hover:border-border-strong hover:bg-bg-subtle shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
   outline: "border border-border-strong text-fg hover:bg-bg-subtle",
   ghost: "text-muted hover:text-fg hover:bg-bg-muted",
   danger: "bg-err text-white hover:opacity-90",
@@ -71,8 +71,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
 });
 
 /* ------------------------------------------------------------------ surfaces */
-export function Card({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-xl border border-border bg-surface shadow-card", className)} {...p} />;
+export function Card({ className, interactive, ...p }: React.HTMLAttributes<HTMLDivElement> & { interactive?: boolean }) {
+  return <div className={cn("rounded-xl border border-border bg-surface shadow-card", interactive && "lift", className)} {...p} />;
 }
 
 export function CardHeader({
@@ -109,13 +109,17 @@ export function PageHeader({
   eyebrow?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+      <div className="enter min-w-0">
         {eyebrow && <div className="mb-1 text-xs font-medium text-subtle">{eyebrow}</div>}
-        <h1 className="font-display text-[28px] leading-[1.1] text-fg">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-muted">{description}</p>}
+        <h1 className="font-display text-[26px] leading-[1.1] text-fg sm:text-[28px]">{title}</h1>
+        {description && <p className="mt-1.5 max-w-2xl text-sm text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="enter flex flex-wrap items-center gap-2" style={stagger(1)}>
+          {actions}
+        </div>
+      )}
     </div>
   );
 }
@@ -217,7 +221,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       ref={ref}
       className={cn(
-        "h-9 w-full rounded-lg border border-border bg-surface px-3 text-sm text-fg shadow-card outline-none transition placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-[var(--ring)] disabled:opacity-60",
+        "h-9 w-full rounded-lg border border-border bg-surface px-3 text-sm text-fg shadow-card no-focus-ring outline-none transition placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-[var(--ring)] disabled:opacity-60",
         className,
       )}
       {...p}
@@ -231,7 +235,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
       <textarea
         ref={ref}
         className={cn(
-          "min-h-[84px] w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg shadow-card outline-none transition placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-[var(--ring)]",
+          "min-h-[84px] w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg shadow-card no-focus-ring outline-none transition placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-[var(--ring)]",
           className,
         )}
         {...p}
@@ -248,7 +252,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
     <select
       ref={ref}
       className={cn(
-        "h-9 w-full appearance-none rounded-lg border border-border bg-surface bg-[length:14px] bg-[right_10px_center] bg-no-repeat px-3 pr-8 text-sm text-fg shadow-card outline-none focus:border-accent focus:ring-2 focus:ring-[var(--ring)]",
+        "h-9 w-full appearance-none rounded-lg border border-border bg-surface bg-[length:14px] bg-[right_10px_center] bg-no-repeat px-3 pr-8 text-sm text-fg shadow-card no-focus-ring outline-none focus:border-accent focus:ring-2 focus:ring-[var(--ring)]",
         className,
       )}
       style={{
@@ -436,12 +440,12 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-bg-muted", className)} />;
+  return <div aria-hidden className={cn("skeleton rounded-md", className)} />;
 }
 
 export function LoadingBlock({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="space-y-3 p-5">
+    <div className="space-y-3 p-5" role="status" aria-label="Loading">
       {Array.from({ length: rows }).map((_, i) => (
         <Skeleton key={i} className="h-10 w-full" />
       ))}
@@ -463,9 +467,9 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center px-6 py-14 text-center", className)}>
+    <div className={cn("enter flex flex-col items-center justify-center px-6 py-14 text-center", className)}>
       {Icon && (
-        <div className="mb-3 grid size-10 place-items-center rounded-xl border border-border bg-bg-subtle">
+        <div className="mb-3 grid size-10 place-items-center rounded-xl border border-border bg-bg-subtle shadow-card">
           <Icon className="size-5 text-subtle" />
         </div>
       )}
@@ -548,12 +552,17 @@ export function Stat({
   hint,
   icon: Icon,
   href,
+  index = 0,
+  className,
 }: {
   label: React.ReactNode;
   value: React.ReactNode;
   hint?: React.ReactNode;
   icon?: React.ComponentType<{ className?: string }>;
   href?: string;
+  /** Position in a row of stats, for the staggered entrance. */
+  index?: number;
+  className?: string;
 }) {
   const inner = (
     <>
@@ -561,17 +570,21 @@ export function Stat({
         <span>{label}</span>
         {Icon && <Icon className="size-4 text-subtle" />}
       </div>
-      <div className="tabular font-display mt-2.5 text-[30px] leading-none text-fg">{value}</div>
+      <div className="tabular font-display mt-2.5 text-[30px] leading-none text-fg">
+        {typeof value === "number" ? <CountUp value={value} /> : value}
+      </div>
       {hint && <div className="mt-2 text-xs text-subtle">{hint}</div>}
     </>
   );
-  const cls = "block rounded-xl border border-border bg-surface p-4 shadow-card";
+  const cls = cn("enter block rounded-xl border border-border bg-surface p-4 shadow-card", className);
   return href ? (
-    <Link href={href} className={cn(cls, "transition hover:border-border-strong")}>
+    <Link href={href} className={cn(cls, "lift group")} style={stagger(index)}>
       {inner}
     </Link>
   ) : (
-    <div className={cls}>{inner}</div>
+    <div className={cls} style={stagger(index)}>
+      {inner}
+    </div>
   );
 }
 
@@ -593,7 +606,7 @@ export function ScoreRing({ value, size = 64, label }: { value: number | null | 
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bg-muted)" strokeWidth={5} />
         {v !== null && (
-          <circle
+          <motion.circle
             cx={size / 2}
             cy={size / 2}
             r={r}
@@ -601,11 +614,14 @@ export function ScoreRing({ value, size = 64, label }: { value: number | null | 
             stroke="var(--accent)"
             strokeWidth={5}
             strokeLinecap="round"
-            strokeDasharray={`${(v / 100) * c} ${c}`}
+            strokeDasharray={c}
+            initial={{ strokeDashoffset: c }}
+            animate={{ strokeDashoffset: c - (v / 100) * c }}
+            transition={{ duration: 1, ease: EASE }}
           />
         )}
       </svg>
-      <span className="tabular absolute text-sm font-semibold text-fg">{v === null ? "—" : v}</span>
+      <span className="tabular absolute text-sm font-semibold text-fg">{v === null ? "—" : <CountUp value={v} />}</span>
     </div>
   );
 }
@@ -614,7 +630,12 @@ export function Bar({ value, max = 100, className }: { value: number; max?: numb
   const pct = max ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return (
     <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-bg-muted", className)}>
-      <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+      <motion.div
+        className="h-full origin-left rounded-full bg-accent"
+        initial={{ scaleX: 0 }}
+        animate={{ scaleX: pct / 100 }}
+        transition={{ duration: 0.8, ease: EASE }}
+      />
     </div>
   );
 }
@@ -645,27 +666,34 @@ export function Tabs<T extends string>({
   tabs: { value: T; label: React.ReactNode; count?: number | null; disabled?: boolean }[];
   className?: string;
 }) {
+  const group = React.useId();
   return (
-    <div role="tablist" className={cn("flex items-center gap-1 overflow-x-auto border-b border-border", className)}>
-      {tabs.map((t) => (
-        <button
-          key={t.value}
-          role="tab"
-          aria-selected={value === t.value}
-          disabled={t.disabled}
-          onClick={() => onChange(t.value)}
-          className={cn(
-            "relative -mb-px flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors disabled:opacity-40",
-            value === t.value ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg",
-          )}
-        >
-          {t.label}
-          {typeof t.count === "number" && (
-            <span className="tabular rounded bg-bg-muted px-1 text-[11px] text-muted">{t.count}</span>
-          )}
-        </button>
-      ))}
-    </div>
+    <LayoutGroup id={group}>
+      <div role="tablist" className={cn("flex items-center gap-1 overflow-x-auto border-b border-border", className)}>
+        {tabs.map((t) => (
+          <button
+            key={t.value}
+            role="tab"
+            aria-selected={value === t.value}
+            disabled={t.disabled}
+            onClick={() => onChange(t.value)}
+            className={cn(
+              "group relative flex h-9 items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] font-medium transition-colors duration-200 disabled:opacity-40",
+              value === t.value ? "text-fg" : "text-muted hover:text-fg",
+            )}
+          >
+            <span className="absolute inset-x-0.5 inset-y-1 -z-0 rounded-md bg-bg-muted opacity-0 transition-opacity duration-200 group-hover:opacity-60" />
+            <span className="relative">{t.label}</span>
+            {typeof t.count === "number" && (
+              <span className="tabular relative rounded bg-bg-muted px-1 text-[11px] text-muted">{t.count}</span>
+            )}
+            {value === t.value && (
+              <motion.span layoutId="tab-underline" className="absolute inset-x-1 -bottom-px h-[2px] rounded-full bg-fg" transition={SPRING} />
+            )}
+          </button>
+        ))}
+      </div>
+    </LayoutGroup>
   );
 }
 
@@ -680,23 +708,34 @@ export function Segmented<T extends string>({
   options: { value: T; label: React.ReactNode }[];
   size?: "xs" | "sm";
 }) {
+  const group = React.useId();
   return (
-    <div className="inline-flex rounded-lg border border-border bg-bg-subtle p-0.5">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "rounded-md px-2.5 font-medium transition",
-            size === "xs" ? "h-6 text-xs" : "h-7 text-[13px]",
-            value === o.value ? "bg-surface text-fg shadow-card" : "text-muted hover:text-fg",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <LayoutGroup id={group}>
+      <div className="inline-flex rounded-lg border border-border bg-bg-subtle p-0.5" role="group">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={value === o.value}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "relative rounded-md px-2.5 font-medium transition-colors duration-200",
+              size === "xs" ? "h-6 text-xs" : "h-7 text-[13px]",
+              value === o.value ? "text-fg" : "text-muted hover:text-fg",
+            )}
+          >
+            {value === o.value && (
+              <motion.span
+                layoutId="seg-pill"
+                className="absolute inset-0 rounded-md bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08)] ring-1 ring-border"
+                transition={SPRING}
+              />
+            )}
+            <span className="relative">{o.label}</span>
+          </button>
+        ))}
+      </div>
+    </LayoutGroup>
   );
 }
 
@@ -748,10 +787,10 @@ export function Modal({
             role="dialog"
             aria-modal="true"
             className={cn("relative w-full rounded-2xl border border-border bg-surface-raised shadow-pop", w)}
-            initial={{ opacity: 0, y: 8, scale: 0.98 }}
+            initial={{ opacity: 0, y: 10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.16 }}
+            exit={{ opacity: 0, y: 6, scale: 0.98, transition: { duration: 0.14 } }}
+            transition={{ duration: 0.32, ease: EASE }}
           >
             <div className="flex items-start justify-between gap-4 px-5 pt-5">
               <div>
@@ -805,10 +844,10 @@ export function Drawer({
             aria-modal="true"
             className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-border bg-surface-raised shadow-pop"
             style={{ maxWidth: width }}
-            initial={{ x: 40, opacity: 0 }}
+            initial={{ x: 48, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 40, opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            exit={{ x: 48, opacity: 0, transition: { duration: 0.16 } }}
+            transition={{ duration: 0.36, ease: EASE }}
           >
             <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
               <div className="min-w-0 truncate text-sm font-semibold">{title}</div>
@@ -857,17 +896,23 @@ export function Menu({
   return (
     <div ref={ref} className="relative">
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
-      {open && (
-        <div
-          className={cn(
-            "absolute z-40 mt-1 min-w-[200px] rounded-xl border border-border bg-surface-raised p-1 shadow-pop",
-            align === "end" ? "right-0" : "left-0",
-            className,
-          )}
-        >
-          {children(() => setOpen(false))}
-        </div>
-      )}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.97, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.2, ease: EASE }}
+            className={cn(
+              "absolute z-40 mt-1 min-w-[200px] rounded-xl border border-border bg-surface-raised p-1 shadow-pop",
+              align === "end" ? "right-0 origin-top-right" : "left-0 origin-top-left",
+              className,
+            )}
+          >
+            {children(() => setOpen(false))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -886,7 +931,7 @@ export function MenuItem({
   icon?: React.ComponentType<{ className?: string }>;
 }) {
   const cls = cn(
-    "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition",
+    "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors duration-150",
     danger ? "text-err hover:bg-err-bg" : "text-fg hover:bg-bg-muted",
   );
   const content = (
@@ -977,7 +1022,7 @@ export function Table({ children, className }: { children: React.ReactNode; clas
 }
 export function Th({ children, className }: { children?: React.ReactNode; className?: string }) {
   return (
-    <th className={cn("border-b border-border bg-bg-subtle px-4 py-2 text-left text-xs font-medium whitespace-nowrap text-muted", className)}>
+    <th className={cn("border-b border-border bg-bg-subtle/70 px-4 py-2 text-left text-xs font-medium whitespace-nowrap text-muted", className)}>
       {children}
     </th>
   );
@@ -1013,5 +1058,119 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
     >
       {done ? "Copied" : label}
     </Button>
+  );
+}
+
+/* ------------------------------------------------------------------ motion
+   One easing family (ease-out-quint) and one spring for indicators. Every primitive respects
+   prefers-reduced-motion and animates transform/opacity only. */
+export const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+export const SPRING = { type: "spring" as const, stiffness: 520, damping: 42, mass: 0.9 };
+
+/** style={stagger(i)} on an element with the .enter / .enter-row / .enter-rise class. */
+export function stagger(i: number, delayMs = 0): React.CSSProperties {
+  return { ["--i" as string]: i, ...(delayMs ? { ["--d" as string]: `${delayMs}ms` } : {}) } as React.CSSProperties;
+}
+
+/** Animated number. Counts from the previous value (0 on mount) to the new one. */
+export function CountUp({
+  value,
+  decimals,
+  duration = 0.9,
+  format,
+  className,
+  startOnView,
+}: {
+  value: number;
+  decimals?: number;
+  duration?: number;
+  format?: (n: number) => string;
+  className?: string;
+  /** Wait until the number scrolls into view (landing pages). */
+  startOnView?: boolean;
+}) {
+  const reduce = useReducedMotion();
+  const ref = React.useRef<HTMLSpanElement>(null);
+  const prev = React.useRef(0);
+  const seen = useInView(ref, { once: true, margin: "0px 0px -10% 0px" });
+  const ready = !startOnView || seen;
+  const d = decimals ?? (Number.isInteger(value) ? 0 : 1);
+  const fmt = React.useCallback(
+    (n: number) => (format ? format(n) : n.toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d })),
+    [format, d],
+  );
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!ready && !reduce) {
+      el.textContent = fmt(0);
+      return;
+    }
+    const from = prev.current;
+    prev.current = value;
+    if (reduce || from === value || !Number.isFinite(value)) {
+      el.textContent = fmt(value);
+      return;
+    }
+    el.textContent = fmt(from);
+    const controls = animate(from, value, { duration, ease: EASE, onUpdate: (v) => (el.textContent = fmt(v)) });
+    return () => controls.stop();
+  }, [value, reduce, duration, fmt, ready]);
+  return (
+    <span className={cn("tabular", className)}>
+      <span className="sr-only">{fmt(value)}</span>
+      <span ref={ref} aria-hidden>
+        {fmt(value)}
+      </span>
+    </span>
+  );
+}
+
+/** Scroll reveal: fade, rise and de-blur once when the element enters the viewport. */
+export function Reveal({
+  children,
+  className,
+  delay = 0,
+  y = 18,
+  as = "div",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  delay?: number;
+  y?: number;
+  as?: "div" | "section" | "li";
+}) {
+  const reduce = useReducedMotion();
+  const Comp = motion[as];
+  if (reduce) {
+    const Plain = as;
+    return <Plain className={className}>{children}</Plain>;
+  }
+  return (
+    <Comp
+      className={className}
+      initial={{ opacity: 0, y, filter: "blur(6px)" }}
+      whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      viewport={{ once: true, margin: "0px 0px -12% 0px" }}
+      transition={{ duration: 0.9, ease: EASE, delay }}
+    >
+      {children}
+    </Comp>
+  );
+}
+
+/** Route-level transition for app pages: a short fade and rise keyed by pathname. */
+export function PageTransition({ children, routeKey, className }: { children: React.ReactNode; routeKey: string; className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      key={routeKey}
+      className={className}
+      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduce ? 0.01 : 0.42, ease: EASE }}
+    >
+      {children}
+    </motion.div>
   );
 }

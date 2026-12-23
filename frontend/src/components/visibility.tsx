@@ -8,6 +8,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useWsKey } from "@/lib/session";
 import type { Client } from "@/lib/types";
 import { Badge, Button, Checkbox, Field, Input, Modal, Select, TagInput } from "@/components/ui";
+import { ProviderIcon } from "@/components/brand-icons";
 
 export interface VisProvider {
   key: string;
@@ -154,7 +155,8 @@ export function ProjectForm({
                   checked={f.providers?.includes(p.key) ?? false}
                   onChange={(v) => setF({ ...f, providers: v ? [...(f.providers ?? []), p.key] : (f.providers ?? []).filter((x) => x !== p.key) })}
                   label={
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <ProviderIcon provider={p.key} className="size-4 shrink-0" />
                       {p.label} {p.grounded && <Badge tone="accent">web-grounded</Badge>}
                     </span>
                   }
@@ -163,7 +165,7 @@ export function ProjectForm({
               ) : (
                 <div key={p.key} className="rounded-lg border border-dashed border-border p-3 opacity-80">
                   <div className="flex items-center gap-1.5 text-sm font-medium text-muted">
-                    {p.label} <Badge>Not connected</Badge>
+                    <ProviderIcon provider={p.key} className="size-4 shrink-0 text-subtle" /> {p.label} <Badge>Not connected</Badge>
                   </div>
                   <div className="mt-0.5 text-xs text-subtle">{p.method}</div>
                 </div>

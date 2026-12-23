@@ -42,9 +42,25 @@ You can run more than one worker. Jobs carry a heartbeat, and a job whose worker
 ## LLM router (`app/llm/router.py`)
 
 - Three tiers (`fast`, `smart`, `grounded`), each an ordered fallback chain of `provider:model` (Groq, Gemini).
-- On 429 or 5xx, the model enters a cooldown and the next model is tried, within a wait budget.
-- Per-provider semaphores. Every call, including failures, is written to `usage_records` (tokens, latency, estimated
-  cost).
+- Load balancing (`LLM_PROVIDER_AFFINITY`, default `auto`): each audit agent has a primary provider so expected calls
+  split about 50/50. Groq: aeo, conversion, automation, keywords, competitor (analysis), technical. Gemini: content
+  (largest prompt), geo, serp, local, plus every grounded call. For each call the tier chain is reordered so the
+  primary provider's models come first and the other provider's models remain as fallbacks. Calls with no known
+  agent alternate round-robin. Override with `agent:provider,...` or turn off with `off`.
+- Merge step (`LLM_MERGE_AGENTS`, default `strategist,orchestrator`): these calls go to the provider with the lowest
+  recent rate-limit pressure (`router_stats()`: recent 429/error ratio, share of its models cooling down, in-flight
+  load; ties go to the less-loaded provider).
+- Grounded (Google Search) calls are Gemini-only. A grounding-quota 429 cools the model for grounded calls only.
+- Throughput: per-provider concurrency (`LLM_CONCURRENCY`), per-model token-bucket pacing from free-tier RPM limits
+  (`LLM_RPM_LIMITS`, `LLM_PACING_BURST`). A call queues up to `LLM_QUEUE_WAIT_SECONDS` for its primary provider,
+  then falls over to the other provider. Models in cooldown are skipped immediately.
+- On 429 the model enters a cooldown (Retry-After honoured; per-day quotas at least `LLM_DAILY_QUOTA_COOLDOWN_SECONDS`;
+  Groq's daily allowance is also read from response headers) and the next model is tried. 5xx and timeouts get a
+  short cooldown. Requests too large for a model's per-minute token budget skip that model without a cooldown. If
+  every model is cooling down, the call waits for the soonest one within a wait budget.
+- Every attempt, including failures, is written to `usage_records` (tokens, latency, estimated cost). The purpose
+  field carries the routing decision, queue wait and fallback reason, e.g.
+  `aeo analysis [affinity:groq; queued 1.2s; after groq:openai/gpt-oss-20b rate_limited]`.
 - Structured output is validated with Pydantic. If no model is available, the agent records a warning, and the
   affected area is marked *partial* rather than being filled with guesses.
 

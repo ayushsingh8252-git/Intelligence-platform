@@ -1,4 +1,4 @@
-"""Competitor Intelligence agent: discovery (user + grounded search), real crawls, comparison matrix."""
+"""Competitor Intelligence agent: discovery (user + Google SERP, grounded search as fallback), real crawls, comparison."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.base import AgentOutput, AgentReporter, FindingDraft, SharedState
 from app.agents.common import GROUNDING_RULES, business_brief
+from app.agents.serp import SOURCE as SERP_SOURCE, brand_name, is_own, norm_query, services_from_evidence
 from app.core.db import SessionLocal
 from app.crawler.crawler import SiteCrawler
 from app.crawler.parse import canonical_host
@@ -25,6 +26,126 @@ DIRECTORY_DOMAINS = re.compile(r"(justdial|sulekha|clutch|goodfirms|designrush|i
                                r"youtube|wikipedia|glassdoor|ambitionbox|quora|reddit|google|upwork|fiverr|tradeindia|"
                                r"yellowpages|crunchbase|zaubacorp|tofler|medium|top10|topseos|sortlist|agencyvista|"
                                r"techbehemoths|themanifest|semrush|ahrefs|hubspot|forbes|economictimes|vertexaisearch)", re.I)
+# Non-competitor sites matched on whole host labels (so "angi" never matches "sangita.com"): directories, review and
+# listing sites, social / video / Q&A, marketplaces, media and reference, search and big platforms.
+NON_COMPETITOR_SITES = {
+    "yellowpages", "yell", "thumbtack", "angi", "angieslist", "houzz", "bark", "trustpilot", "tripadvisor", "zomato", "swiggy",
+    "practo", "lybrate", "urbancompany", "housing", "magicbricks", "99acres", "nobroker", "foursquare", "mapquest", "manta",
+    "bbb", "chamberofcommerce", "hotfrog", "cylex", "brownbook", "expertise", "threebestrated", "bestfirms", "g2", "capterra",
+    "getapp", "trustradius", "justia", "avvo", "findlaw", "healthgrades", "zocdoc", "webmd", "glassdoor", "indeed", "naukri",
+    "twitter", "x", "tiktok", "pinterest", "threads", "tumblr", "vimeo", "dailymotion", "whatsapp", "telegram", "behance",
+    "dribbble", "github", "stackoverflow", "slideshare", "scribd", "issuu", "facebook", "instagram", "linkedin", "youtube",
+    "quora", "reddit", "medium", "amazon", "flipkart", "ebay", "etsy", "alibaba", "aliexpress", "meesho", "snapdeal", "olx",
+    "craigslist", "freelancer", "peopleperhour", "toptal", "guru", "upwork", "fiverr", "wikipedia", "wikimedia", "wikihow",
+    "fandom", "britannica", "timesofindia", "indiatimes", "hindustantimes", "ndtv", "thehindu", "indianexpress", "livemint",
+    "moneycontrol", "business-standard", "financialexpress", "bbc", "cnn", "nytimes", "theguardian", "reuters", "bloomberg",
+    "businessinsider", "entrepreneur", "inc", "techcrunch", "yourstory", "inc42", "substack", "wordpress", "blogspot", "wix",
+    "weebly", "canva", "bing", "yahoo", "duckduckgo", "apple", "microsoft", "google", "goo", "gstatic",
+}
+# government, education and other institutional hosts are never business competitors
+INSTITUTIONAL = re.compile(r"(\.gov(\.[a-z]{2})?$|\.gov\.|\.nic\.in$|\.mil$|\.edu(\.[a-z]{2})?$|\.ac\.[a-z]{2}$|"
+                           r"\.int$|\.museum$)", re.I)
+LISTICLE = re.compile(r"\b(top\s*\d+|\d+\+?\s+best|best\s+\d+|list of|directory|compare\s+\d+|\d+\+?\s+(?:top|leading))\b", re.I)
+STOP = {"and", "the", "for", "with", "from", "best", "top", "company", "companies", "agency", "agencies", "services",
+        "service", "solutions", "near", "me", "in", "of", "a", "an", "to", "our", "your", "how", "much", "does", "cost",
+        "what", "is", "are", "on", "at", "by", "online", "professional", "expert", "experts", "provider", "providers"}
+POSITION_WEIGHT = {1: 1.0, 2: 0.9, 3: 0.8, 4: 0.7, 5: 0.6, 6: 0.5, 7: 0.45, 8: 0.4, 9: 0.35, 10: 0.3}
+MAX_COMPETITORS = 6
+CRAWL_CONCURRENCY = 6  # every competitor crawled at once (each crawl is itself bounded: 4 pages, depth 1)
+CRAWL_TIMEOUT = 75
+
+
+def is_non_competitor(host: str) -> bool:
+    """Directories, social networks, marketplaces, media, government, education and reference sites."""
+    h = (host or "").lower().removeprefix("www.")
+    if not h or DIRECTORY_DOMAINS.search(h) or INSTITUTIONAL.search(h):
+        return True
+    labels = h.split(".")
+    return any(lbl in NON_COMPETITOR_SITES for lbl in labels[:-1]) or h.startswith(("maps.", "sites.", "support.", "help."))
+
+
+def _stem(w: str) -> str:
+    w = w.lower()
+    for suf in ("ing", "ers", "er", "es", "s"):
+        if len(w) > len(suf) + 3 and w.endswith(suf):
+            return w[: -len(suf)]
+    return w
+
+
+def topic_terms(texts: list[str], exclude: list[str] | None = None) -> set[str]:
+    ex = {_stem(w) for x in (exclude or []) for w in re.findall(r"[a-z0-9]+", (x or "").lower())}
+    return {_stem(w) for t in texts for w in re.findall(r"[a-z0-9]+", (t or "").lower())
+            if len(w) > 2 and w not in STOP and _stem(w) not in ex}
+
+
+def semantic_match(text: str, terms: set[str]) -> bool:
+    words = {_stem(w) for w in re.findall(r"[a-z0-9]+", (text or "").lower())}
+    return bool(words & terms)
+
+
+def _name_from(domain: str, titles: list[str]) -> str:
+    label = re.sub(r"[^a-z0-9]", "", domain.split(".")[0].lower())
+    for t in titles:
+        for seg in re.split(r"\s+[|\-–—:·]\s+", t or ""):
+            seg_n = re.sub(r"[^a-z0-9]", "", seg.lower())
+            if seg_n and label and (label in seg_n or seg_n in label) and len(seg) <= 60:
+                return seg.strip()
+    return domain.split(".")[0].replace("-", " ").title()
+
+
+def serp_candidates(results: list[dict[str, Any]], own: str, services: list[str], brand: str | None = None,
+                    city: str | None = None, limit: int = MAX_COMPETITORS) -> list[dict[str, Any]]:
+    """Businesses that recur in Google's organic results for the audit's service / local queries.
+
+    Excludes the audited domain (and its subdomains), directories, social networks, marketplaces, media, government,
+    education and reference sites, listicles, and results whose title/snippet do not match the business's services.
+    Relevance = shared visibility: position-weighted share of the plan's non-brand queries where the domain ranks.
+    """
+    queries = [x for x in results if x.get("kind") != "brand"]
+    if not queries:
+        return []
+    terms = topic_terms(services + [x["query"] for x in queries], exclude=[city or "", brand or ""])
+    agg: dict[str, dict[str, Any]] = {}
+    for x in queries:
+        seen_here: set[str] = set()
+        for o in x["result"].get("organic") or []:
+            dom = (o.get("domain") or "").lower().removeprefix("www.")
+            pos = o.get("position") or 99
+            if not dom or dom in seen_here or is_own(dom, own) or is_non_competitor(dom):
+                continue
+            text = f"{o.get('title') or ''} {o.get('snippet') or ''}"
+            if LISTICLE.search(o.get("title") or ""):
+                continue  # "Top 10 ... companies" pages are aggregators, not competitors
+            seen_here.add(dom)
+            a = agg.setdefault(dom, {"domain": dom, "shared_queries": [], "titles": [], "matches": 0, "seen": 0})
+            a["seen"] += 1
+            a["matches"] += 1 if semantic_match(text, terms) else 0
+            a["titles"].append(o.get("title") or "")
+            a["shared_queries"].append({"query": x["query"], "position": pos, "url": o.get("link")})
+    n = len(queries)
+    out = []
+    for a in agg.values():
+        shared = len(a["shared_queries"])
+        semantic = a["matches"] / max(1, a["seen"])
+        relevance = round(min(1.0, sum(POSITION_WEIGHT.get(q["position"], 0.2) for q in a["shared_queries"]) / n), 3)
+        best = min(q["position"] for q in a["shared_queries"])
+        if semantic == 0:
+            continue  # its results are not about the business's services
+        if n >= 2 and shared < 2 and not (best <= 3 and semantic >= 0.5):
+            continue  # a one-off result is not evidence of competition
+        if n == 1 and best > 5:
+            continue
+        confidence = round(min(1.0, 0.6 * relevance + 0.4 * semantic + (0.1 if shared >= 3 else 0)), 3)
+        direct = semantic >= 0.5 and (shared >= 2 or best <= 3) and relevance >= 0.15
+        out.append({
+            "domain": a["domain"], "name": _name_from(a["domain"], a["titles"]), "relevance": relevance,
+            "confidence": confidence, "classification": "direct" if direct else "indirect",
+            "shared_queries": sorted(a["shared_queries"], key=lambda q: q["position"]),
+            "reason": (f"Ranks in Google's top results for {shared} of {n} searches for the business's services"
+                       f" (best position {best}); results describe matching services."),
+        })
+    out.sort(key=lambda c: (-c["relevance"], -c["confidence"], c["domain"]))
+    return out[:limit]
 
 
 class CompAnalysis(BaseModel):
@@ -120,39 +241,69 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
             candidates.append({"name": None, "website": c.strip(), "source": "user_supplied",
                                "reason": "Provided by the agency in the investigation brief.",
                                "evidence": {"type": "user_supplied"}})
-    discovered = []
-    async with r.tool("grounded_web_search", "competitor discovery") as t:
-        try:
-            discovered = await _discover(r, s, own)
-            t["summary"] = f"{len(discovered)} candidate competitors returned"
-            s.mark("competitor_discovery", "available", "Gemini + Google Search grounding")
-        except LLMUnavailable as e:
-            t["summary"] = f"Unavailable: {str(e)[:120]}"
-            s.mark("competitor_discovery", "unavailable", str(e)[:200])
-            await r.warn("Automatic competitor discovery unavailable; using user-supplied competitors only.")
-    for d in discovered:
-        candidates.append({**d, "source": "grounded_search",
-                           "reason": f"Returned by a web-grounded search for businesses competing for the same services{' in ' + inv.city if inv.city else ''}."})
+    serp_status = s.serp.get("status")
+    serp_found: list[dict] = []
+    if serp_status == "available":
+        results = s.serp_results()
+        async with r.tool("serp_competitor_discovery", f"domains recurring across {len(results)} Google result pages") as t:
+            services = services_from_evidence(s)
+            serp_found = serp_candidates(results, own, services, brand_name(s), inv.city)
+            organic_domains = {(o.get("domain") or "") for x in results if x["kind"] != "brand" for o in x["result"].get("organic") or []}
+            t["summary"] = (f"{len(serp_found)} competitors qualified out of {len(organic_domains)} ranking domains "
+                            f"(own site, directories, social, marketplaces, media and off-topic results excluded)")
+        collected = s.serp.get("collected_at")
+        for c in serp_found:
+            candidates.append({
+                "name": c["name"], "website": f"https://{c['domain']}/", "source": "serp", "reason": c["reason"],
+                "evidence": {"type": "serp", "relevance": c["relevance"], "confidence": c["confidence"],
+                             "classification": c["classification"], "reason": c["reason"],
+                             "shared_queries": c["shared_queries"][:10], "source": SERP_SOURCE, "collected_at": collected}})
+        s.mark("competitor_discovery", "available", f"{SERP_SOURCE} organic results for the audit's service searches")
+        if serp_found:
+            await r.message("serp", f"Using {len(serp_found)} competitors that recur in your Google results: "
+                            + ", ".join(f"{c['domain']} ({len(c['shared_queries'])} searches)" for c in serp_found), kind="ack")
+    else:
+        why = s.serp.get("reason") or "SERP Intelligence did not run"
+        discovered = []
+        async with r.tool("grounded_web_search", "competitor discovery (fallback: Google SERP data unavailable)") as t:
+            try:
+                discovered = await _discover(r, s, own)
+                t["summary"] = f"{len(discovered)} candidate competitors returned"
+                s.mark("competitor_discovery", "available", f"Gemini + Google Search grounding (SERP data unavailable: {why[:120]})")
+            except LLMUnavailable as e:
+                t["summary"] = f"Unavailable: {str(e)[:120]}"
+                s.mark("competitor_discovery", "unavailable", str(e)[:200])
+                await r.warn("Automatic competitor discovery unavailable; using user-supplied competitors only.")
+        for d in discovered:
+            candidates.append({**d, "source": "grounded_search",
+                               "reason": f"Returned by a web-grounded search for businesses competing for the same services{' in ' + inv.city if inv.city else ''}."})
     # dedupe + filter
-    seen, final = set(), []
+    seen: dict[str, dict] = {}
+    final = []
     for c in candidates:
         try:
             url = normalize_url(c["website"])
         except UnsafeURLError:
             continue
         host = canonical_host(urlsplit(url).hostname or "")
-        if not host or host == own or host in seen or DIRECTORY_DOMAINS.search(host):
+        if host in seen and c["source"] == "serp" and seen[host]["source"] == "user_supplied":
+            # a competitor the agency named also shows up in Google: keep it as theirs, attach the SERP evidence
+            seen[host]["evidence"] = {**c["evidence"], "user_supplied": True}
             continue
-        seen.add(host)
-        final.append({**c, "website": f"https://{urlsplit(url).hostname}/", "host": host})
-    final = final[:6]
-    await r.message("orchestrator", f"Competitor set: {len(final)} ({sum(1 for c in final if c['source'] == 'user_supplied')} user-supplied, "
-                    f"{sum(1 for c in final if c['source'] == 'grounded_search')} from grounded search). Crawling each for comparison.")
+        if not host or host == own or host in seen or (c["source"] != "user_supplied" and is_non_competitor(host)):
+            continue
+        item = {**c, "website": f"https://{urlsplit(url).hostname}/", "host": host}
+        seen[host] = item
+        final.append(item)
+    final = final[:MAX_COMPETITORS]
+    by_src = {k: sum(1 for c in final if c["source"] == k) for k in ("user_supplied", "serp", "grounded_search")}
+    await r.message("orchestrator", f"Competitor set: {len(final)} ({by_src['user_supplied']} user-supplied, {by_src['serp']} from Google results, "
+                    f"{by_src['grounded_search']} from grounded search). Crawling each for comparison.")
 
     async def crawl_one(c: dict) -> dict:
         await r.emitter.emit("agent.tool_started", KEY, tool="competitor_crawl", detail=c["website"])
         try:
-            res = await asyncio.wait_for(SiteCrawler(c["website"], max_pages=4, max_depth=1).run(), timeout=90)
+            res = await asyncio.wait_for(SiteCrawler(c["website"], max_pages=4, max_depth=1).run(), timeout=CRAWL_TIMEOUT)
             prof = profile_from_crawl(res)
         except Exception as e:
             prof = {"reachable": False, "error": str(e)[:200]}
@@ -162,7 +313,8 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
             c["name"] = (prof.get("title") or c["host"]).split("|")[0].split(" - ")[0].strip()[:120]
         return {**c, "profile": prof}
 
-    sem = asyncio.Semaphore(3)
+    sem = asyncio.Semaphore(CRAWL_CONCURRENCY)
+
     async def guarded(c):
         async with sem:
             return await crawl_one(c)
@@ -193,7 +345,7 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
     async with SessionLocal() as db:
         for c in results:
             a = by_site.get(c["host"])
-            row = Competitor(investigation_id=inv.id, workspace_id=inv.workspace_id, name=c["name"] or c["host"],
+            row = Competitor(investigation_id=inv.id, workspace_id=inv.workspace_id, name=(c["name"] or c["host"])[:300],
                              website=c["website"], source=c["source"], reason=c["reason"], evidence=c.get("evidence") or {},
                              profile=c["profile"], strengths=a.strengths if a else [], gaps=a.gaps if a else [],
                              opportunities=a.opportunities if a else [],
@@ -217,8 +369,15 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
                     business_impact="Prospects comparing options will see this gap.", recommended_action=f"Add {label} to key pages.", effort="medium"))
     return AgentOutput(
         summary=f"{len(results)} competitors ({len(reachable)} profiled).",
-        data={"competitors": [{"id": r_.id, "name": r_.name, "website": r_.website, "source": r_.source} for r_ in rows],
+        data={"competitors": [{"id": r_.id, "name": r_.name, "website": r_.website, "source": r_.source,
+                               **({k: (r_.evidence or {}).get(k) for k in ("relevance", "confidence", "classification")}
+                                  if r_.source == "serp" else {})} for r_ in rows],
               "target_profile": target, "positioning_summary": analysis.positioning_summary if analysis else None,
-              "method": "User-supplied competitors plus web-grounded discovery; each competitor's site crawled (4 pages)."},
+              "discovery": "serp" if serp_status == "available" else "grounded_search",
+              "method": ("User-supplied competitors plus businesses that recur in Google's organic results for the audit's "
+                         "service searches (SerpApi), ranked by shared visibility; each competitor's site crawled (4 pages)."
+                         if serp_status == "available" else
+                         "User-supplied competitors plus web-grounded discovery (Google SERP data unavailable); each "
+                         "competitor's site crawled (4 pages).")},
         pages_checked=sum(c["profile"].get("pages_sampled") or 0 for c in results), partial=analysis is None and bool(reachable),
     )

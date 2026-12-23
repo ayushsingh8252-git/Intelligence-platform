@@ -30,7 +30,7 @@ INTEGRATIONS = {
     "pagespeed": {"label": "Google PageSpeed Insights", "module": "Technical SEO / Core Web Vitals", "env": "pagespeed_api_key", "kind": "key",
                   "keyless": "Works without a key at a very low shared quota."},
     "google_places": {"label": "Google Places API", "module": "Local SEO: ratings, reviews, nearby competitors", "env": "google_places_api_key", "kind": "key"},
-    "serpapi": {"label": "SerpAPI", "module": "Search rankings & SERP competitors (key can be stored and tested; not yet used by agents)", "env": "serpapi_api_key", "kind": "key"},
+    "serpapi": {"label": "SerpApi (Google results)", "module": "SERP intelligence, keyword discovery, SERP competitors, local pack, rank tracker (uses the server key; cached 24 h, daily and per-audit budgets)", "env": "serpapi_api_key", "kind": "key"},
     "dataforseo": {"label": "DataForSEO", "module": "Keyword volumes, rankings, backlinks (not yet used by agents)", "env": "dataforseo_login", "kind": "login"},
     "search_console": {"label": "Google Search Console", "module": "Indexing & query data (owner OAuth, connection flow not yet built)", "env": "google_client_id", "kind": "oauth"},
     "ga4": {"label": "Google Analytics 4", "module": "Traffic & conversions (owner OAuth, connection flow not yet built)", "env": "google_client_id", "kind": "oauth"},
@@ -124,8 +124,11 @@ async def test_integration(key: str, c: Ctx = Depends(agency_ctx)):
             elif key == "serpapi":
                 if not k:
                     raise ValueError("No key configured")
-                r = await h.get("https://serpapi.com/account.json", params={"api_key": k})
+                r = await h.get("https://serpapi.com/account.json", params={"api_key": k})  # free: uses no searches
                 ok, err = r.status_code == 200, None if r.status_code == 200 else f"HTTP {r.status_code}"
+                if ok:
+                    acc = r.json()
+                    detail = f"{acc.get('plan_name') or 'Plan'}: {acc.get('total_searches_left')} searches left this month"
             elif key == "openstreetmap":
                 r = await h.get("https://nominatim.openstreetmap.org/status.php?format=json", headers={"User-Agent": "GrowthIntelligence/1.0"})
                 ok, err = r.status_code == 200, None if r.status_code == 200 else f"HTTP {r.status_code}"

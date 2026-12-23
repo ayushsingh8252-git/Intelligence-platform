@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import time
@@ -20,6 +21,8 @@ AGENTS: dict[str, dict[str, Any]] = {
     "crawler": {"name": "Site Crawler & Browser", "short": "CRW", "role": "Crawls pages and drives the real browser"},
     "technical": {"name": "Technical SEO", "short": "TEC", "role": "Crawlability, indexability, metadata, performance"},
     "content": {"name": "On-page & Content", "short": "CON", "role": "Intent, service pages, content gaps"},
+    "serp": {"name": "SERP Intelligence", "short": "SRP", "role": "Live Google results for the business's services and places"},
+    "keywords": {"name": "Keyword Research", "short": "KWR", "role": "Discovered keywords, intent and content opportunities"},
     "aeo": {"name": "AEO", "short": "AEO", "role": "Answer coverage, FAQs, question structure"},
     "geo": {"name": "GEO", "short": "GEO", "role": "Entity clarity, citations, AI accessibility"},
     "local": {"name": "Local SEO & Maps", "short": "LOC", "role": "NAP, location pages, local signals"},
@@ -33,21 +36,26 @@ AGENTS: dict[str, dict[str, Any]] = {
 MODULE_AGENT = {
     "technical_seo": "technical", "onpage_seo": "content", "content": "content", "aeo": "aeo", "geo": "geo",
     "local_seo": "local", "competitors": "competitor", "conversion": "conversion", "automation": "automation",
-    "ai_visibility": "geo",
+    "ai_visibility": "geo", "serp": "serp", "keywords": "keywords",
 }
 ALL_MODULES = ["technical_seo", "onpage_seo", "content", "aeo", "geo", "ai_visibility", "local_seo", "competitors",
-               "conversion", "automation"]
+               "conversion", "automation", "serp", "keywords"]
 
 DEPENDENCIES: dict[str, list[str]] = {
     "technical": ["crawler"],
     "content": ["crawler"],
-    "local": ["crawler"],
+    "local": ["crawler", "serp"],
     "conversion": ["crawler"],
-    "aeo": ["crawler", "content"],
+    "serp": ["crawler", "content"],
+    "keywords": ["serp", "content"],
+    "aeo": ["crawler", "content", "serp"],
     "geo": ["crawler", "technical"],
-    "competitor": ["crawler", "content"],
+    "competitor": ["crawler", "content", "serp"],
     "automation": ["conversion", "content"],
 }
+
+# Agents that do not read the orchestrator's business context, so they may start while it is still being derived.
+CONTEXT_FREE = {"technical"}
 
 CATEGORIES = ("technical_seo", "onpage_seo", "content", "aeo", "geo", "local_seo", "competitor", "conversion",
               "automation", "performance", "security")
@@ -112,6 +120,15 @@ class SharedState:
     findings: list[dict[str, Any]] = field(default_factory=list)  # persisted finding dicts (with id)
     availability: dict[str, dict[str, Any]] = field(default_factory=dict)
     known_urls: list[str] = field(default_factory=list)  # every internal URL seen in sitemaps or links
+    # SERP snapshots collected by the SERP Intelligence agent, shared with competitor / keywords / local / aeo:
+    # {"status", "reason", "own_domain", "collected_at", "results": [{"query", "kind", "location", "result": SerpResult dict}]}
+    serp: dict[str, Any] = field(default_factory=dict)
+
+    def serp_results(self, *kinds: str) -> list[dict[str, Any]]:
+        """Successful SERP snapshots of this audit (optionally only the given query kinds)."""
+        if self.serp.get("status") != "available":
+            return []
+        return [x for x in self.serp.get("results", []) if not kinds or x.get("kind") in kinds]
 
     def find_known_page(self, topic: str) -> str | None:
         """A URL (crawled or only listed in the sitemap/links) whose path clearly matches a service/topic."""
@@ -173,8 +190,9 @@ class AgentReporter:
             values["current_task"] = task
         if "waiting_on" in extra:
             values["waiting_on"] = extra["waiting_on"]
-        await self._update_run(**values)
-        await self.emitter.emit("agent.status_changed", self.key, status=status, task=task, **extra)
+        # the checkpoint row and the event are independent writes: do them together instead of back to back
+        await asyncio.gather(self._update_run(**values),
+                             self.emitter.emit("agent.status_changed", self.key, status=status, task=task, **extra))
 
     async def message(self, to: str, text: str, kind: str = "update", refs: list[str] | None = None,
                       data: dict | None = None) -> None:
@@ -233,6 +251,12 @@ class AgentOutput(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
     pages_checked: int = 0
     partial: bool = False
+
+
+def domain_placeholder(url: str) -> str:
+    """Display name used when an investigation is started from a URL only (replaced once the site is read)."""
+    host = (re.sub(r"^[a-z]+://", "", (url or "").strip().lower()).split("/")[0].split(":")[0]).removeprefix("www.")
+    return host or "Website"
 
 
 def short(text: str | None, n: int = 600) -> str:

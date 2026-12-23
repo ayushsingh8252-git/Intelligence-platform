@@ -318,3 +318,17 @@ def test_extract_json(text):
 
 def test_parse_chain():
     assert router.parse_chain("gemini:a, groq:openai/gpt-oss-20b ,bad") == [("gemini", "a"), ("groq", "openai/gpt-oss-20b")]
+
+
+def test_robots_disallow_all_is_linear_and_correct():
+    import time
+    from app.crawler.crawler import robots_disallows_all
+    assert robots_disallows_all("User-agent: *\nDisallow: /\n")
+    assert robots_disallows_all("User-agent: Googlebot\nUser-agent: *\r\nDisallow: / # all\r\n")
+    assert not robots_disallows_all("User-agent: *\nDisallow: /admin\n")
+    assert not robots_disallows_all("User-agent: Bad\nDisallow: /\n\nUser-agent: *\nDisallow:\n")
+    # the old regex backtracked exponentially on long groups without a match (hung the worker)
+    big = "User-agent: *\n" + "Disallow: /x\nAllow: /y\n" * 4000 + "Sitemap: https://a.example/s.xml\n"
+    t = time.perf_counter()
+    assert not robots_disallows_all(big)
+    assert time.perf_counter() - t < 0.5

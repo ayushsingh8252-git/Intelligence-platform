@@ -43,9 +43,10 @@ import {
 import { StudioTab } from "@/components/investigation/studio";
 import { OverviewTab } from "@/components/investigation/overview";
 import { BrowserTab, CompetitorsTab, PagesTab, RoadmapBoard } from "@/components/investigation/tabs";
+import { SearchIntelligenceTab } from "@/components/serp/search-intel-tab";
 import { FindingDrawer, FindingFiltersBar, FindingsTable, emptyFilters, filtersToQuery, useFindings, type FindingFilters } from "@/components/findings";
 
-type Tab = "studio" | "overview" | "findings" | "pages" | "browser" | "competitors" | "roadmap";
+type Tab = "studio" | "overview" | "findings" | "search" | "pages" | "browser" | "competitors" | "roadmap";
 
 export default function InvestigationPage() {
   const { id } = useParams<{ id: string }>();
@@ -260,6 +261,7 @@ export default function InvestigationPage() {
           { value: "studio", label: live ? "Live studio" : "Agent studio" },
           { value: "overview", label: "Overview" },
           { value: "findings", label: "Findings", count: i.findings_count || null },
+          { value: "search", label: "Search intelligence" },
           { value: "pages", label: "Crawl data", count: i.pages_crawled || null },
           { value: "browser", label: "Screenshots & recording", count: artifactsQ.data?.length ?? null },
           { value: "competitors", label: "Competitors" },
@@ -305,6 +307,7 @@ export default function InvestigationPage() {
           )}
         </Card>
       )}
+      {tab === "search" && <SearchIntelligenceTab invId={id} ownDomain={host(i.url)} ownName={i.business_name} live={live} clientId={i.client_id} />}
       {tab === "pages" && <PagesTab invId={id} />}
       {tab === "browser" && <BrowserTab artifacts={artifactsQ.data ?? []} focusId={artifactFocus} />}
       {tab === "competitors" && <CompetitorsTab invId={id} availability={i.data_availability?.competitor_discovery} />}

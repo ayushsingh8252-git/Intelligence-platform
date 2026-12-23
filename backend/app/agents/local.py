@@ -39,6 +39,36 @@ def _addr_str(a: Any) -> str | None:
     return None
 
 
+PACK_LABEL = "Google local pack results (as shown on Google's results page via SerpApi) — not Google Business Profile data"
+
+
+def local_pack_summary(s: SharedState) -> dict[str, Any]:
+    """What Google's local pack showed for this audit's local searches. Observed results only, never GBP metrics."""
+    from app.agents.serp import SOURCE, brand_name, own_in_pack
+    from app.integrations.serpapi import domain_of
+
+    if s.serp.get("status") != "available":
+        return {"status": "unavailable", "reason": s.serp.get("reason") or "SERP Intelligence did not run",
+                "label": PACK_LABEL, "source": SOURCE, "queries": []}
+    own = s.serp.get("own_domain") or ""
+    brand = brand_name(s)
+    queries = []
+    for x in s.serp_results("local"):
+        res = x["result"]
+        pack = res.get("local_pack") or []
+        queries.append({
+            "query": x["query"], "fetched_at": res.get("fetched_at"), "snapshot_id": res.get("snapshot_id"),
+            "pack_present": bool(pack), "own_in_pack": own_in_pack(res, own, brand) if pack else None,
+            "results": [{"position": p.get("position"), "title": p.get("title"), "rating": p.get("rating"),
+                         "reviews": p.get("reviews"), "type": p.get("type"), "address": p.get("address"),
+                         "website_domain": domain_of(p.get("website")) if p.get("website") else None} for p in pack[:5]],
+        })
+    with_pack = [q for q in queries if q["pack_present"]]
+    return {"status": "available", "label": PACK_LABEL, "source": SOURCE, "collected_at": s.serp.get("collected_at"),
+            "queries": queries, "pack_present": bool(with_pack),
+            "own_in_pack": any(q["own_in_pack"] for q in with_pack) if with_pack else None}
+
+
 def norm_phone(p: str) -> str:
     d = re.sub(r"\D", "", p)
     return d[-10:] if len(d) >= 10 else d
@@ -158,11 +188,30 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
     s.mark("google_business_profile", "not_connected",
            "Profile completeness, reviews and insights require the business owner to authorise Google Business Profile access.")
 
+    # ---- Google local pack (observed in this audit's SERP snapshots)
+    pack = local_pack_summary(s)
+    if pack["status"] == "available" and pack["queries"]:
+        await r.message("serp", f"Using local-pack results from {len(pack['queries'])} local Google search(es).", kind="ack")
+        missing = [q for q in pack["queries"] if q["pack_present"] and not q["own_in_pack"]]
+        if missing:
+            q = missing[0]
+            await r.finding(FindingDraft(check_id="serp_not_in_local_pack", category="local_seo",
+                title=f"Not shown in Google's local pack for “{q['query']}”" + (f" (+{len(missing) - 1} more local searches)" if len(missing) > 1 else ""),
+                severity="medium", confidence=0.85, affected_url=s.crawl.get("final_root_url"), evidence_type="provider_measurement",
+                evidence={"type": "serp_local_pack", "source": pack["source"], "collected_at": q["fetched_at"] or pack.get("collected_at"),
+                          "description": f"{PACK_LABEL}. The business was not among the businesses Google listed for these searches.",
+                          "data": {"queries": [{"query": m["query"], "snapshot_id": m["snapshot_id"],
+                                                "shown": [p["title"] for p in m["results"]]} for m in missing[:5]]}},
+                business_impact="The map pack sits above organic results for local searches; businesses outside it get far fewer local enquiries.",
+                recommended_action="Claim and complete the Google Business Profile (category, services, hours, photos), keep NAP identical "
+                                   "to the site, link the profile from the contact page and earn genuine reviews.", effort="medium"))
+
     return AgentOutput(
         summary=f"{len(distinct_phones)} phone numbers, {len(schema_addresses)} schema addresses, LocalBusiness markup {'present' if local_nodes else 'absent'}.",
         data={"phones": {k: sorted(v)[:5] for k, v in phones_by_page.items()}, "schema_addresses": schema_addresses,
               "schema_phones": schema_phones, "address_hints": address_hints[:3], "local_business_markup": bool(local_nodes),
               "maps_embed_pages": maps_embed, "maps_links": maps_links[:5], "location": location, "places": places,
+              "local_pack": pack,
               "unavailable": {k: v for k, v in s.availability.items() if k in ("google_places", "google_business_profile")}},
         pages_checked=len(html),
     )

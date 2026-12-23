@@ -67,7 +67,7 @@
   <table>
     <colgroup><col style="width:28%"><col></colgroup>
     <tr><td><span class="pill ev-verified_check">Verified check</span></td><td>Deterministic test on the live website (HTTP, HTML, robots.txt, sitemap, rendered browser). Reproducible.</td></tr>
-    <tr><td><span class="pill ev-provider_measurement">Provider measurement</span></td><td>Data returned by an external provider (e.g. Google PageSpeed Insights, search grounding) at investigation time.</td></tr>
+    <tr><td><span class="pill ev-provider_measurement">Provider measurement</span></td><td>Data returned by an external provider (e.g. Google PageSpeed Insights, Google results via SerpApi, search grounding) at investigation time.</td></tr>
     <tr><td><span class="pill ev-ai_interpretation">AI interpretation</span></td><td>An AI specialist's judgement from the crawled evidence. Quotes were checked against page text; review before acting.</td></tr>
   </table>
 </div>
@@ -204,9 +204,88 @@
 </div>
 {% endfor %}
 
-{# ============================ AI VISIBILITY ============================ #}
+{# ============================ GOOGLE SEARCH VISIBILITY (SerpApi) ============================ #}
+{% set sv = outputs.get("serp", {}) %}
+{% set kw = outputs.get("keywords", {}) %}
 <div class="section">
   <div class="eyebrow">09</div>
+  <h2>Google search visibility</h2>
+  {% if sv.status == "available" %}
+    {% set svc_q = sv.queries|rejectattr("kind","equalto","brand")|list %}
+    {% set ranked = svc_q|selectattr("own_position")|list %}
+    {% set brand_q = sv.queries|selectattr("kind","equalto","brand")|list %}
+    <div class="kpis">
+      <div class="kpi"><div class="v">{{ sv.queries|length }}</div><div class="l">Google searches checked</div></div>
+      <div class="kpi"><div class="v">{{ ranked|length }} / {{ svc_q|length }}</div><div class="l">Service searches with the site on page 1</div></div>
+      <div class="kpi"><div class="v">{% if brand_q %}{% if brand_q[0].own_position %}#{{ brand_q[0].own_position }}{% else %}—{% endif %}{% else %}n/a{% endif %}</div><div class="l">Position for own name</div></div>
+      <div class="kpi"><div class="v">{% if sv.local.pack_present %}{{ "Yes" if sv.local.own_in_pack else "No" }}{% else %}—{% endif %}</div><div class="l">In Google's local pack</div></div>
+    </div>
+    <table><colgroup><col style="width:34%"><col style="width:10%"><col style="width:12%"><col><col style="width:20%"></colgroup>
+      <tr><th>Search</th><th>Type</th><th>Site position</th><th>Ranking page</th><th>Source</th></tr>
+      {% for q in sv.queries %}<tr>
+        <td class="small">{{ q.query }}</td><td class="xs">{{ q.kind }}</td>
+        <td>{% if q.own_position %}<strong>#{{ q.own_position }}</strong>{% else %}<span class="muted small">Not on page 1</span>{% endif %}</td>
+        <td class="xs">{% if q.own_url %}<a href="{{ q.own_url }}">{{ q.own_url }}</a>{% else %}—{% endif %}</td>
+        <td class="xs muted">{{ sv.source }}, collected {{ q.fetched_at|isodate }}{% if q.cached %} (cached){% endif %}</td>
+      </tr>{% endfor %}
+    </table>
+    {% set lp = outputs.get("local", {}).get("local_pack") or {} %}
+    {% if lp.status == "available" and lp.queries %}
+    <h3>Google local pack <span class="xs muted">(businesses Google listed on the results page — not Google Business Profile data)</span></h3>
+    <table><colgroup><col style="width:30%"><col style="width:14%"><col><col style="width:20%"></colgroup>
+      <tr><th>Search</th><th>Business shown</th><th>Businesses in the pack (as displayed)</th><th>Source</th></tr>
+      {% for q in lp.queries %}<tr>
+        <td class="small">{{ q.query }}</td>
+        <td class="small">{% if not q.pack_present %}<span class="muted">No pack</span>{% elif q.own_in_pack %}<span class="check">Yes</span>{% else %}<span class="cross">No</span>{% endif %}</td>
+        <td class="xs">{% for b in q.results %}{{ b.title }}{% if b.rating %} ({{ b.rating }}★{% if b.reviews %}, {{ b.reviews }} reviews{% endif %}){% endif %}{% if not loop.last %} · {% endif %}{% else %}—{% endfor %}</td>
+        <td class="xs muted">{{ lp.source }}, collected {{ q.fetched_at|isodate }}</td>
+      </tr>{% endfor %}
+    </table>
+    {% endif %}
+    <p class="xs muted">Source: {{ sv.source }}, collected {{ sv.collected_at|isodate }}{% if sv.gl %} (Google {{ sv.gl|upper }}{% if sv.hl %}, {{ sv.hl }}{% endif %}){% endif %}. Positions are a point-in-time snapshot of Google's first page for each search; results vary by location, device and personalisation. No traffic or search volume is implied.{% if sv.reason %} {{ sv.reason }}.{% endif %}</p>
+  {% else %}
+    <div class="note">Google search visibility was not measured for this audit — {{ sv.reason or "the SERP Intelligence module did not run" }}. Rankings, Google-based competitors and discovered keywords are therefore <strong>not reported</strong>, and none are estimated.</div>
+  {% endif %}
+</div>
+
+{# ============================ KEYWORDS & CONTENT OPPORTUNITIES ============================ #}
+<div class="section">
+  <div class="eyebrow">10</div>
+  <h2>Keyword &amp; content opportunities</h2>
+  {% if kw.status == "available" %}
+    <h3>Keyword opportunities <span class="xs muted">(discovered in Google results — search volume not measured)</span></h3>
+    <table><colgroup><col style="width:28%"><col style="width:11%"><col style="width:13%"><col style="width:10%"><col><col style="width:13%"></colgroup>
+      <tr><th>Keyword</th><th>Intent</th><th>Found in</th><th>Opportunity</th><th>Why</th><th>Observed</th></tr>
+      {% set src_label = {"people_also_ask":"People also ask","related_search":"Related searches","serp_title":"Competitor title","site_service":"Site service"} %}
+      {% for k in kw.keywords[:22] %}<tr>
+        <td class="small">{{ k.keyword }}{% if k.long_tail %} <span class="xs muted">(long tail)</span>{% endif %}</td>
+        <td class="xs">{{ k.intent }}</td><td class="xs">{{ src_label.get(k.source, k.source) }}</td>
+        <td><span class="pill sev-{{ {'high':'high','medium':'medium','low':'low'}[k.opportunity] }}">{{ k.opportunity }}</span></td>
+        <td class="xs">{{ k.opportunity_reason }}</td>
+        <td class="xs">Site: {% if k.observed.own_position %}#{{ k.observed.own_position }}{% else %}not on page 1{% endif %}<br>{{ k.observed.directories }} directories</td>
+      </tr>{% endfor %}
+    </table>
+    <p class="xs muted">Source: {{ kw.source }}, collected {{ kw.collected_at|isodate }}. Keywords come from People-also-ask questions, related searches, ranking competitors' page titles and the site's own services, for the searches listed in the previous section. {{ (kw.keywords[0].volume_note if kw.keywords else "No search-volume data source connected") }}: no volumes or difficulty scores are shown.</p>
+    {% if kw.content_opportunities %}
+    <h3>Content opportunities</h3>
+    {% set ev_label = {"people_also_ask":"People also ask","related_search":"Related search","featured_snippet":"Featured snippet","competitor_title":"Competitor page title"} %}
+    {% for o in kw.content_opportunities %}
+    <div class="card avoid">
+      <strong>{{ o.title }}</strong> <span class="pill sev-info">{{ o.format.replace("_"," ") }}</span>
+      <p class="small" style="margin:1mm 0;">{{ o.rationale }}</p>
+      <ul class="xs">{% for e in o.evidence[:5] %}<li><span class="muted">{{ ev_label.get(e.type, e.type) }}:</span> {{ e.text }} <span class="muted">— search “{{ e.query }}”{% if e.url %}, <a href="{{ e.url }}">{{ e.url }}</a>{% endif %}</span></li>{% endfor %}</ul>
+      <div class="xs muted">Source: {{ kw.source }}, collected {{ kw.collected_at|isodate }}</div>
+    </div>
+    {% endfor %}
+    {% endif %}
+  {% else %}
+    <div class="note">Keyword research was not available for this audit — {{ kw.reason or "the Keyword Research module did not run" }}. No keywords, volumes or difficulty scores are estimated.</div>
+  {% endif %}
+</div>
+
+{# ============================ AI VISIBILITY ============================ #}
+<div class="section">
+  <div class="eyebrow">11</div>
   <h2>AI search visibility</h2>
   {% if vis %}
     {% set res = vis.results|selectattr("status","equalto","ok")|list %}
@@ -228,7 +307,7 @@
 
 {# ============================ COMPETITORS ============================ #}
 <div class="section">
-  <div class="eyebrow">10</div>
+  <div class="eyebrow">12</div>
   <h2>Competitor analysis</h2>
   {% set co = outputs.get("competitor", {}) %}
   {% if co.positioning_summary %}<div class="note">{{ co.positioning_summary }}</div>{% endif %}
@@ -246,8 +325,14 @@
   </table>
   {% for c in competitors %}
   <div class="card avoid">
-    <strong>{{ c.name }}</strong> · <a href="{{ c.website }}">{{ c.website }}</a> <span class="pill sev-info">{{ "User supplied" if c.source == "user_supplied" else "Grounded search" }}</span>
+    <strong>{{ c.name }}</strong> · <a href="{{ c.website }}">{{ c.website }}</a> <span class="pill sev-info">{{ c.source|compsource }}</span>
+    {% if c.evidence and c.evidence.type == "serp" %}<span class="pill sev-low">{{ c.evidence.classification }} · relevance {{ ((c.evidence.relevance or 0) * 100)|round|int }}%</span>{% endif %}
     <p class="xs muted" style="margin:1mm 0;">{{ c.reason }}</p>
+    {% if c.evidence and c.evidence.type == "serp" and c.evidence.shared_queries %}
+    <div class="xs" style="margin-bottom:1mm;"><span class="muted">Shares these Google searches:</span>
+      {% for q in c.evidence.shared_queries[:6] %}“{{ q.query }}” (#{{ q.position }}){% if not loop.last %} · {% endif %}{% endfor %}
+      <span class="muted">— Source: {{ c.evidence.source }}, collected {{ c.evidence.collected_at|isodate }}</span></div>
+    {% endif %}
     <div class="grid2 small">
       <div><h4>Strengths</h4><ul>{% for x in c.strengths[:4] %}<li>{{ x }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul></div>
       <div><h4>Gaps</h4><ul>{% for x in c.gaps[:4] %}<li>{{ x }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul></div>
@@ -255,13 +340,13 @@
     </div>
   </div>
   {% endfor %}
-  <p class="xs muted">Compared only on publicly observable signals from crawling each site. No ranking, traffic or revenue claims are made.</p>
+  <p class="xs muted">Compared only on publicly observable signals from crawling each site. Competitors marked “Google results” were selected because they recur in Google's organic results for this audit's service searches (positions as collected); no traffic or revenue claims are made.</p>
   {% else %}<p class="muted">No competitors were analysed.</p>{% endif %}
 </div>
 
 {# ============================ AUTOMATION ============================ #}
 <div class="section">
-  <div class="eyebrow">11</div>
+  <div class="eyebrow">13</div>
   <h2>AI automation opportunities</h2>
   {% for o in (outputs.get("automation", {}).opportunities or []) %}
   <div class="card avoid">
@@ -281,7 +366,7 @@
 
 {# ============================ ROADMAP ============================ #}
 <div class="section">
-  <div class="eyebrow">12</div>
+  <div class="eyebrow">14</div>
   <h2>30 / 60 / 90-day roadmap</h2>
   {% for ph in ["immediate","short","medium","long"] %}
     {% if phases.get(ph) %}
@@ -296,7 +381,7 @@
 
 {# ============================ SERVICES ============================ #}
 <div class="section">
-  <div class="eyebrow">13</div>
+  <div class="eyebrow">15</div>
   <h2>Recommended services</h2>
   {% if summary.commercial_opportunities %}
   <table><colgroup><col style="width:28%"><col><col style="width:18%"></colgroup>
@@ -318,7 +403,7 @@
     {% for k, v in availability.items() %}<tr><td class="small">{{ k.replace("_"," ")|capitalize }}</td><td class="small">{{ v.status.replace("_"," ") }}</td><td class="small">{{ v.detail }}</td></tr>{% endfor %}
     <tr><td class="small">Analytics / Search Console</td><td class="small">not connected</td><td class="small">Traffic, rankings, indexing and conversion rates are not reported.</td></tr>
   </table>
-  <p class="small">Agents: Orchestrator, Site Crawler &amp; Browser, Technical SEO, On-page &amp; Content, AEO, GEO, Local SEO, Competitor Intelligence, Conversion, AI Automation, Growth Strategist. AI models used: {{ (inv.cost.models or [])|join(", ") or "none" }}. AI interpretations were validated against crawled page text where possible.</p>
+  <p class="small">Agents: Orchestrator, Site Crawler &amp; Browser, Technical SEO, On-page &amp; Content, SERP Intelligence, Keyword Research, AEO, GEO, Local SEO, Competitor Intelligence, Conversion, AI Automation, Growth Strategist. AI models used: {{ (inv.cost.models or [])|join(", ") or "none" }}. AI interpretations were validated against crawled page text where possible.</p>
   <h3>All findings</h3>
   <table><colgroup><col style="width:5%"><col style="width:33%"><col style="width:15%"><col style="width:9%"><col></colgroup>
     <tr><th>#</th><th>Finding</th><th>Basis</th><th>Conf.</th><th>Source</th></tr>

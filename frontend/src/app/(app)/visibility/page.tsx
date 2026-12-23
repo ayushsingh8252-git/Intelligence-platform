@@ -10,6 +10,7 @@ import { ago } from "@/lib/format";
 import { useWsKey } from "@/lib/session";
 import { Button, Callout, Card, EmptyState, ErrorState, LoadingBlock, PageHeader } from "@/components/ui";
 import { ProjectForm, type VisProject } from "@/components/visibility";
+import { ProviderIcon } from "@/components/brand-icons";
 
 export default function VisibilityPage() {
   const router = useRouter();
@@ -57,9 +58,18 @@ export default function VisibilityPage() {
                     <div className="text-[11px] text-subtle">mention rate</div>
                   </div>
                 </div>
-                <div className="mt-4 flex items-center justify-between text-[12px] text-muted">
-                  <span>
-                    {p.approved_prompts} approved prompts · {p.competitors.length} competitors
+                <div className="mt-4 flex items-center justify-between gap-3 text-[12px] text-muted">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex shrink-0 -space-x-1" aria-label="Measured on">
+                      {p.providers.map((k) => (
+                        <span key={k} className="grid size-5 place-items-center rounded-full border border-border bg-surface" title={k}>
+                          <ProviderIcon provider={k} className="size-3" />
+                        </span>
+                      ))}
+                    </span>
+                    <span className="truncate">
+                      {p.approved_prompts} approved prompts · {p.competitors.length} competitors
+                    </span>
                   </span>
                   <span>{p.last_run ? `last run ${ago(p.last_run.created_at)}` : "never run"}</span>
                 </div>

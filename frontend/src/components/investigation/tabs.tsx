@@ -9,6 +9,7 @@ import { api, errorMessage, fileUrl } from "@/lib/api";
 import { bytes, cn, date, duration, host, path as urlPath, titleCase } from "@/lib/format";
 import type { Artifact, Competitor, RoadmapItem } from "@/lib/types";
 import { useWsKey } from "@/lib/session";
+import { SerpEvidenceBlock, serpEvidenceOf } from "@/components/serp/competitors";
 import {
   Badge,
   Card,
@@ -361,22 +362,26 @@ export function CompetitorsTab({ invId, availability }: { invId: string; availab
       {d.competitors.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
           {d.competitors.map((c) => (
-            <Card key={c.id} className="p-5">
+            <Card key={c.id} className="min-w-0 p-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-sm font-semibold">{c.name}</div>
                   {c.website && (
-                    <a href={c.website} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
+                    <a href={c.website} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">
                       {host(c.website)}
                     </a>
                   )}
                 </div>
-                <div className="flex gap-1">
-                  <Badge>{titleCase(c.source)}</Badge>
+                <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                  <Badge title={c.source === "serp" ? "Discovered from Google results collected through SerpApi" : undefined}>{c.source === "serp" ? "Google results" : titleCase(c.source)}</Badge>
                   <Badge tone={c.crawl_status === "profiled" ? "ok" : "warn"}>{titleCase(c.crawl_status)}</Badge>
                 </div>
               </div>
-              {c.reason && <p className="mt-2 text-[12.5px] text-muted">{c.reason}</p>}
+              {(() => {
+                const ev = serpEvidenceOf(c);
+                if (ev) return <SerpEvidenceBlock ev={ev} className="mt-3" />;
+                return c.reason ? <p className="mt-2 text-[12.5px] text-muted">{c.reason}</p> : null;
+              })()}
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 {(
                   [

@@ -103,7 +103,7 @@ export function StudioTab({
         {/* graph */}
         <div className="relative h-[620px] overflow-hidden rounded-xl border border-border bg-surface shadow-card">
           <div className="absolute left-3 top-2.5 z-10 text-[13px] font-semibold">Agent network</div>
-          <div className="absolute right-3 top-2.5 z-10 text-[11px] text-subtle">Click an agent to inspect · edges light up as agents exchange data</div>
+          <div className="pointer-events-none absolute bottom-2.5 right-3 z-10 hidden text-[11px] text-subtle sm:block">Click an agent to inspect · edges light up as agents exchange data</div>
           <AgentGraph agents={studio.agents} edgesActivity={studio.edges} selected={selected} onSelect={setSelected} live={live} />
           {sel && (
             <div className="absolute bottom-3 right-3 z-10 w-[330px] rounded-xl border border-border bg-surface-raised p-3.5 shadow-pop">

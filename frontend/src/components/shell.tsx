@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   BarChart3,
@@ -29,14 +30,14 @@ import {
   Sun,
   Swords,
   Tag,
-  Users,
+  TrendingUp,
   X,
   Search,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { Avatar, Menu, MenuItem } from "@/components/ui";
+import { Avatar, EASE, Menu, MenuItem, PageTransition, SPRING } from "@/components/ui";
 import { Logo } from "@/components/logo";
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; match?: string[] };
@@ -52,6 +53,7 @@ const AGENCY_NAV: { title?: string; items: NavItem[] }[] = [
     title: "Intelligence",
     items: [
       { href: "/visibility", label: "AI Visibility", icon: Sparkles },
+      { href: "/rankings", label: "Rank tracker", icon: TrendingUp },
       { href: "/findings", label: "Findings", icon: ClipboardList },
       { href: "/competitors", label: "Competitors", icon: Swords },
       { href: "/local", label: "Local & Maps", icon: MapPin },
@@ -75,7 +77,7 @@ const VIEWER_NAV: { title?: string; items: NavItem[] }[] = [
   { items: [{ href: "/portal", label: "Reports & proposals", icon: FileText }] },
 ];
 
-function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+function NavLink({ item, onNavigate, layoutKey }: { item: NavItem; onNavigate?: () => void; layoutKey: string }) {
   const pathname = usePathname();
   const active = (item.match ?? [item.href]).some((m) => pathname === m || pathname.startsWith(m + "/"));
   const Icon = item.icon;
@@ -83,13 +85,20 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
     <Link
       href={item.href}
       onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors",
-        active ? "bg-surface font-medium text-fg shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-border" : "text-muted hover:bg-bg-muted hover:text-fg",
+        "group relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors duration-150",
+        active ? "font-medium text-fg" : "text-muted hover:bg-bg-subtle hover:text-fg",
       )}
     >
-      <Icon className={cn("size-4", active ? "text-fg" : "text-subtle group-hover:text-muted")} />
-      {item.label}
+      {active && <motion.span layoutId={`nav-active-${layoutKey}`} className="absolute inset-0 rounded-md bg-bg-muted" transition={SPRING} />}
+      <Icon
+        className={cn(
+          "relative size-4 transition-[color,transform] duration-200 ease-[var(--ease)] group-hover:translate-x-px",
+          active ? "text-fg" : "text-subtle group-hover:text-muted",
+        )}
+      />
+      <span className="relative">{item.label}</span>
     </Link>
   );
 }
@@ -104,7 +113,7 @@ function WorkspaceSwitcher() {
       trigger={({ toggle }) => (
         <button
           onClick={toggle}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-bg-muted"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 hover:bg-bg-subtle"
         >
           <span
             className="grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold text-white"
@@ -171,11 +180,14 @@ function ThemeToggle() {
           title={o.label}
           onClick={() => setTheme(o.v)}
           className={cn(
-            "grid size-6 place-items-center rounded-md transition",
-            mounted && theme === o.v ? "bg-surface text-fg shadow-card" : "text-subtle hover:text-fg",
+            "relative grid size-6 place-items-center rounded-md transition-colors",
+            mounted && theme === o.v ? "text-fg" : "text-subtle hover:text-fg",
           )}
         >
-          <o.icon className="size-3.5" />
+          {mounted && theme === o.v && (
+            <motion.span layoutId="theme-pill" className="absolute inset-0 rounded-md bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08)] ring-1 ring-border" transition={SPRING} />
+          )}
+          <o.icon className="relative size-3.5" />
         </button>
       ))}
     </div>
@@ -191,7 +203,7 @@ function UserMenu() {
       align="start"
       className="bottom-full mb-1 w-[236px]"
       trigger={({ toggle }) => (
-        <button onClick={toggle} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-bg-muted">
+        <button onClick={toggle} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 hover:bg-bg-subtle">
           <Avatar name={me.user.name} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-medium text-fg">{me.user.name}</span>
@@ -228,13 +240,13 @@ function UserMenu() {
   );
 }
 
-function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
-  const { isViewer, canRun, me } = useSession();
+function SidebarBody({ onNavigate, layoutKey }: { onNavigate?: () => void; layoutKey: string }) {
+  const { isViewer, canRun } = useSession();
   const nav = isViewer ? VIEWER_NAV : AGENCY_NAV;
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center justify-between px-4">
-        <Link href={isViewer ? "/portal" : "/dashboard"} className="flex items-center gap-2" onClick={onNavigate}>
+        <Link href={isViewer ? "/portal" : "/dashboard"} className="press flex items-center gap-2" onClick={onNavigate}>
           <Logo className="size-6" />
           <span className="font-display text-[17px]">Growth Intelligence</span>
         </Link>
@@ -247,35 +259,28 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           <Link
             href="/investigations/new"
             onClick={onNavigate}
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-fg text-[13px] font-medium text-bg transition hover:bg-fg/88"
+            className="press group flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-fg text-[13px] font-medium text-bg shadow-[0_1px_2px_rgb(0_0_0/0.12)] hover:bg-fg/85"
           >
-            <Radar className="size-3.5" /> New investigation
+            <Radar className="size-3.5 transition-transform duration-500 ease-[var(--ease)] group-hover:rotate-90" /> New investigation
           </Link>
         </div>
       )}
-      <nav className="mt-3 flex-1 space-y-4 overflow-y-auto px-2.5 pb-4">
+      <nav className="mt-4 flex-1 space-y-5 overflow-y-auto px-2.5 pb-4" aria-label="Main">
         {nav.map((group, i) => (
           <div key={i}>
-            {group.title && <div className="mb-1 px-2.5 text-[12px] text-subtle">{group.title}</div>}
-            <div className="space-y-0.5">
+            {group.title && <div className="mb-1 px-2.5 text-[11.5px] font-medium text-subtle">{group.title}</div>}
+            <div className="space-y-px">
               {group.items.map((it) => (
-                <NavLink key={it.href} item={it} onNavigate={onNavigate} />
+                <NavLink key={it.href} item={it} onNavigate={onNavigate} layoutKey={layoutKey} />
               ))}
             </div>
           </div>
         ))}
-        <div>
-          <div className="mb-1 px-2.5 text-[12px] text-subtle">Workspace</div>
-          <div className="space-y-0.5">
-            <NavLink item={{ href: "/settings", label: "Settings", icon: Settings }} onNavigate={onNavigate} />
-            {!isViewer && <NavLink item={{ href: "/settings/team", label: "Team", icon: Users }} onNavigate={onNavigate} />}
-            {me.user.is_platform_admin && <NavLink item={{ href: "/admin", label: "Platform admin", icon: Shield }} onNavigate={onNavigate} />}
-          </div>
-        </div>
       </nav>
-      <div className="space-y-2 border-t border-rule p-2.5">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-[11px] text-subtle">Appearance</span>
+      <div className="space-y-1 border-t border-border p-2.5">
+        <NavLink item={{ href: "/settings", label: "Settings", icon: Settings }} onNavigate={onNavigate} layoutKey={layoutKey} />
+        <div className="flex items-center justify-between px-2.5 py-1">
+          <span className="text-[11.5px] text-subtle">Appearance</span>
           <ThemeToggle />
         </div>
         <UserMenu />
@@ -286,43 +291,75 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const closeRef = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    closeRef.current?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
   }, [mobileOpen]);
   const pathname = usePathname();
   React.useEffect(() => setMobileOpen(false), [pathname]);
   const wide = /^\/investigations\/[^/]+$/.test(pathname) && pathname !== "/investigations/new";
   return (
     <div className="flex min-h-screen bg-bg">
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 bg-bg lg:block">
-        <SidebarBody />
+      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-border bg-bg lg:block">
+        <SidebarBody layoutKey="desktop" />
       </aside>
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-          <div className="absolute inset-0 bg-black/30" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[272px] border-r border-border bg-bg">
-            <button className="absolute right-2 top-3 rounded p-1.5 text-subtle" aria-label="Close menu" onClick={() => setMobileOpen(false)}>
-              <X className="size-4" />
-            </button>
-            <SidebarBody onNavigate={() => setMobileOpen(false)} />
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+            <motion.div
+              className="absolute inset-0 bg-black/25 backdrop-blur-[2px]"
+              onClick={() => setMobileOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+            />
+            <motion.aside
+              className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-border bg-bg shadow-pop"
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%", transition: { duration: 0.2, ease: EASE } }}
+              transition={{ duration: 0.38, ease: EASE }}
+            >
+              <button
+                ref={closeRef}
+                className="press absolute right-2 top-3 z-10 rounded-md p-1.5 text-subtle hover:bg-bg-subtle hover:text-fg"
+                aria-label="Close menu"
+                onClick={() => setMobileOpen(false)}
+              >
+                <X className="size-4" />
+              </button>
+              <SidebarBody onNavigate={() => setMobileOpen(false)} layoutKey="mobile" />
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border bg-bg/90 px-4 backdrop-blur lg:hidden">
-          <button aria-label="Open menu" onClick={() => setMobileOpen(true)} className="rounded p-1.5 text-muted hover:bg-bg-muted">
+        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border bg-bg/85 px-4 backdrop-blur-md lg:hidden">
+          <button aria-label="Open menu" onClick={() => setMobileOpen(true)} className="press -ml-1.5 rounded-md p-1.5 text-muted hover:bg-bg-subtle">
             <MenuIcon className="size-4" />
           </button>
-          <Logo className="size-5" />
-          <span className="font-display text-[15px]">Growth Intelligence</span>
+          <Link href="/dashboard" className="flex items-center gap-2">
+            <Logo className="size-5" />
+            <span className="font-display text-[15px]">Growth Intelligence</span>
+          </Link>
         </header>
-        <main className={cn("flex-1 lg:p-2 lg:pl-0")}>
-          <div className="min-h-full bg-surface lg:rounded-xl lg:border lg:border-border lg:shadow-[0_1px_3px_rgb(0_0_0/0.04)]">
-            <div className={cn(wide ? "px-4 py-5 lg:px-6" : "mx-auto max-w-[1240px] px-4 py-6 lg:px-8 lg:py-8")}>{children}</div>
-          </div>
+        <main className="min-w-0 flex-1">
+          <PageTransition
+            routeKey={pathname}
+            className={cn(wide ? "px-4 py-5 lg:px-6" : "mx-auto max-w-[1240px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9")}
+          >
+            {children}
+          </PageTransition>
         </main>
       </div>
     </div>

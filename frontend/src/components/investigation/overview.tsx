@@ -1,5 +1,6 @@
 "use client";
 
+import { ProviderIcon } from "@/components/brand-icons";
 import * as React from "react";
 import { CheckCircle2, CircleSlash, Info, PlugZap } from "lucide-react";
 import { AREA_LABELS, CATEGORY_LABELS, EVIDENCE_LABELS, isTerminal, num, titleCase } from "@/lib/format";
@@ -96,7 +97,16 @@ export function OverviewTab({
         <Card>
           <CardHeader
             title="Executive summary"
-            description={summary.synthesis_model ? `Synthesised by ${summary.synthesis_model} from validated findings` : "Generated from validated findings"}
+            description={
+              summary.synthesis_model ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <ProviderIcon provider={summary.synthesis_model} className="size-3.5" />
+                  Synthesised by {summary.synthesis_model} from validated findings
+                </span>
+              ) : (
+                "Generated from validated findings"
+              )
+            }
           />
           <div className="space-y-4 p-5">
             {summary.executive_summary ? (
@@ -211,7 +221,19 @@ export function OverviewTab({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Business context" description={bc.model ? `Extracted from the site by ${bc.model}` : "Extracted from the site"} />
+          <CardHeader
+            title="Business context"
+            description={
+              bc.model ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <ProviderIcon provider={bc.model} className="size-3.5" />
+                  Extracted from the site by {bc.model}
+                </span>
+              ) : (
+                "Extracted from the site"
+              )
+            }
+          />
           <div className="space-y-3 p-5 text-[13px]">
             {bc.summary && <p>{bc.summary}</p>}
             {bc.audience && (

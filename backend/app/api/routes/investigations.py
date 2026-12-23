@@ -13,7 +13,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.base import AGENTS, ALL_MODULES
+from app.agents.base import AGENTS, ALL_MODULES, domain_placeholder
 from app.api.deps import Ctx, agency_ctx, not_found, rate_limit, row
 from app.core.config import settings
 from app.core.db import utcnow
@@ -44,14 +44,16 @@ def _clean_list(v: list[str]) -> list[str]:
 
 
 class InvestigationIn(BaseModel):
+    """Only `url` is required: missing business details are read from the site during the audit."""
+
     url: str = Field(min_length=3, max_length=1000)
-    business_name: str = Field(min_length=1, max_length=200)
+    business_name: str | None = Field(default=None, max_length=200)
     industry: str | None = Field(default=None, max_length=200)
     business_type: str | None = Field(default=None, max_length=120)
     country: str | None = Field(default=None, max_length=120)
     city: str | None = Field(default=None, max_length=120)
     service_areas: list[str] = Field(default_factory=list)
-    language: str | None = Field(default="English", max_length=40)
+    language: str | None = Field(default=None, max_length=40)
     services: list[str] = Field(default_factory=list)
     products: list[str] = Field(default_factory=list)
     target_audience: str | None = Field(default=None, max_length=2000)
@@ -64,6 +66,12 @@ class InvestigationIn(BaseModel):
     create_client: bool = True
 
     _c1 = field_validator("service_areas", "services", "products", "competitors")(lambda cls, v: _clean_list(v))
+
+    @field_validator("business_name", "industry", "business_type", "country", "city", "language", "target_audience",
+                     "objective", "conversion_goal")
+    @classmethod
+    def blank_is_none(cls, v: str | None) -> str | None:
+        return (v.strip() or None) if isinstance(v, str) else v
 
     @field_validator("modules")
     @classmethod
@@ -114,6 +122,8 @@ async def create(body: InvestigationIn, c: Ctx = Depends(agency_ctx)):
                                                                Investigation.status.notin_(TERMINAL_STATUSES)))
     if running:
         raise HTTPException(409, json.dumps({"message": "An investigation of this URL is already running", "id": running}))
+    # One-URL start: the name is a domain placeholder until the orchestrator reads the real one from the site.
+    business_name = body.business_name or domain_placeholder(url)
     client_id = body.client_id
     if client_id:
         if not await c.db.scalar(select(Client.id).where(Client.id == client_id, Client.workspace_id == c.ws_id)):
@@ -121,7 +131,7 @@ async def create(body: InvestigationIn, c: Ctx = Depends(agency_ctx)):
     elif body.create_client and (existing := await _client_for_site(c, url)):
         client_id = existing  # same website as a client we already have: attach the run to it, don't duplicate
     elif body.create_client:
-        cl = Client(workspace_id=c.ws_id, name=body.business_name, website=url, industry=body.industry,
+        cl = Client(workspace_id=c.ws_id, name=business_name, website=url, industry=body.industry,
                     business_type=body.business_type, country=body.country, city=body.city,
                     service_areas=body.service_areas, created_by=c.user.id)
         c.db.add(cl)
@@ -129,7 +139,7 @@ async def create(body: InvestigationIn, c: Ctx = Depends(agency_ctx)):
         client_id = cl.id
     prev = await c.db.scalar(select(Investigation.id).where(Investigation.client_id == client_id, Investigation.workspace_id == c.ws_id)
                              .order_by(Investigation.created_at.desc())) if client_id else None
-    data = body.model_dump(exclude={"client_id", "create_client", "url"})
+    data = body.model_dump(exclude={"client_id", "create_client", "url"}) | {"business_name": business_name}
     inv = Investigation(workspace_id=c.ws_id, client_id=client_id, created_by=c.user.id, url=url,
                         previous_investigation_id=prev, status="queued", **data)
     c.db.add(inv)

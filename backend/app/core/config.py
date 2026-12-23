@@ -43,17 +43,43 @@ class Settings(BaseSettings):
     # LLM providers
     groq_api_key: str | None = None
     gemini_api_key: str | None = None
-    # Ordered fallback chains, "provider:model". Model names live in config only.
+    # Ordered fallback chains, "provider:model". Model names live in config only. Within a tier the router moves the
+    # chosen provider's models to the front (see llm_provider_affinity); the relative order per provider is kept.
     llm_fast_chain: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,gemini:gemini-2.5-flash"
-    llm_smart_chain: str = "gemini:gemini-flash-latest,groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite"
+    llm_smart_chain: str = "gemini:gemini-flash-latest,groq:openai/gpt-oss-120b,groq:qwen/qwen3.8-27b,gemini:gemini-2.5-flash,gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite"
     llm_grounded_chain: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-flash-latest,gemini:gemini-2.5-flash,gemini:gemini-3.1-flash-lite"
     llm_timeout_seconds: float = 90.0
     llm_wait_budget_seconds: float = 150.0  # how long a call may wait for rate-limit cooldowns before giving up
+    # Load balancing. "auto" = built-in map that splits audit agents ~50/50 between Groq and Gemini by expected call
+    # volume; or explicit overrides "agent:provider,..." (merged over the built-in map); "off" = round-robin for all.
+    llm_provider_affinity: str = "auto"
+    # Agents whose calls merge the others' work: they go to the provider with the lowest recent rate-limit pressure.
+    llm_merge_agents: str = "strategist,orchestrator"
+    # Client-side pacing: requests per minute per provider, optionally per model ("provider:model=rpm").
+    llm_rpm_limits: str = "groq=30,gemini=10,gemini:gemini-3.5-flash-lite=15,gemini:gemini-3.1-flash-lite=15"
+    llm_pacing_burst: int = 3               # requests a model may take back-to-back before pacing kicks in
+    llm_concurrency: str = "groq=2,gemini=3"  # in-flight requests per provider
+    llm_queue_wait_seconds: float = 20.0    # how long a call queues for its primary provider before falling over
+    llm_daily_quota_cooldown_seconds: float = 900.0  # minimum cooldown after a per-day quota 429
+    llm_stats_window_seconds: float = 300.0  # window for router_stats() / merge-provider choice
 
     # Optional third-party integrations (absent = shown as "pending credentials")
     pagespeed_api_key: str | None = None
     google_places_api_key: str | None = None
     serpapi_api_key: str | None = None
+    # SerpApi (Google results). Free plans have very few searches a month: every live call is cached and budgeted.
+    serpapi_enabled: bool = True
+    serpapi_default_country: str = "in"       # Google `gl`
+    serpapi_default_language: str = "en"      # Google `hl`
+    serpapi_default_location: str | None = None
+    serpapi_timeout_s: float = 25.0
+    serpapi_retries: int = 2                  # extra attempts after the first, on 429 / 5xx / timeouts
+    serpapi_cache_ttl_s: int = 86400          # identical searches within this window are served from cache (free)
+    serpapi_daily_budget: int = 40            # live searches per UTC day, across all workspaces
+    serpapi_audit_cap_quick: int = 3          # live searches per audit, by depth
+    serpapi_audit_cap_standard: int = 8
+    serpapi_audit_cap_deep: int = 14
+    serpapi_monthly_reserve: int = 20         # stop live calls when the account has this many searches left (or fewer)
     dataforseo_login: str | None = None
     dataforseo_password: str | None = None
     google_client_id: str | None = None

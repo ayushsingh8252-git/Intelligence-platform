@@ -23,11 +23,13 @@ from app.models.ops import (
     WorkerHeartbeat,
 )
 from app.models.sales import Proposal, ProposalItem, Report, Service, ShareLink
+from app.models.serp import RankCheck, RankKeyword, SerpSnapshot
 
 __all__ = [
     "AgentRun", "AuditLog", "BrowserArtifact", "Client", "Competitor", "Finding", "FindingNote",
     "IntegrationConfig", "Investigation", "InvestigationEvent", "InvestigationPage", "Invitation", "Job",
-    "PasswordResetToken", "Proposal", "ProposalItem", "Report", "RoadmapItem", "ScheduledJob", "Service",
+    "PasswordResetToken", "Proposal", "ProposalItem", "RankCheck", "RankKeyword", "Report", "RoadmapItem", "ScheduledJob",
+    "SerpSnapshot", "Service",
     "ShareLink", "Task", "UsageRecord", "User", "VisibilityProject", "VisibilityPrompt", "VisibilityResult",
     "VisibilityRun", "WorkerHeartbeat", "Workspace", "WorkspaceMember",
 ]

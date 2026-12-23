@@ -38,14 +38,16 @@ def _modal(page: Page):
     return page.get_by_role("dialog")
 
 
-def test_01_register_lands_on_empty_dashboard(page: Page, agency: Agency):
+def test_01_register_lands_on_the_url_box(page: Page, agency: Agency):
     page.goto(WEB + "/register")
     page.get_by_label("Your name").fill(agency.name)
     page.get_by_label("Work email").fill(agency.email)
     page.get_by_label("Agency name").fill("E2E Agency")
     page.get_by_label("Password").fill(PASSWORD)
     page.get_by_role("button", name="Create workspace").click()
-    expect(page).to_have_url(re.compile(r"/dashboard"), timeout=30000)
+    # a new workspace goes straight to the one-URL start
+    expect(page).to_have_url(re.compile(r"/investigations/new"), timeout=30000)
+    expect(page.get_by_label("Website to investigate")).to_be_visible()
     with agency.api() as api:
         me = api.get("/auth/me").json()
     agency.state["ws"] = me["workspaces"][0]["id"]
@@ -124,12 +126,11 @@ def test_06_invite_client_viewer(page: Page, agency: Agency):
 
 def test_07_start_quick_investigation_and_watch_it_live(page: Page, agency: Agency):
     page.goto(WEB + "/investigations/new")
-    page.get_by_label("Website URL").fill(TARGET)
-    page.get_by_label("Business name").fill("Example Domain")
-    for _ in range(3):
-        page.get_by_role("button", name="Continue").click()
-    page.get_by_role("button", name=re.compile(r"^Quick scan")).click()
-    page.get_by_role("button", name="Start investigation").click()
+    # one-URL start: nothing else is asked; depth is an optional advanced setting (quick keeps the test fast)
+    page.get_by_label("Website to investigate").fill(TARGET)
+    page.get_by_role("button", name=re.compile(r"Advanced options")).click()
+    page.get_by_text("Quick", exact=True).click()
+    page.get_by_role("button", name="Investigate").click()
     expect(page).to_have_url(re.compile(r"/investigations/[0-9a-f]{32}\?tab=studio"), timeout=30000)
     inv_id = re.search(r"/investigations/([0-9a-f]{32})", page.url).group(1)
     agency.state["inv"] = inv_id

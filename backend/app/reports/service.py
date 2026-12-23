@@ -63,6 +63,21 @@ env.filters["phase"] = lambda p: PHASE_LABEL.get(p, p)
 env.filters["date"] = lambda d: d.strftime("%d %b %Y") if d else "—"
 
 
+def iso_date(v: str | None) -> str:
+    """'2026-12-23T10:00:00+00:00' -> '23 Dec 2026' (collection dates of provider data)."""
+    if not v:
+        return "—"
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).strftime("%d %b %Y")
+    except ValueError:
+        return str(v)[:10]
+
+
+env.filters["isodate"] = iso_date
+SOURCE_LABEL = {"user_supplied": "User supplied", "serp": "Google results", "grounded_search": "Grounded search"}
+env.filters["compsource"] = lambda s: SOURCE_LABEL.get(s, s)
+
+
 async def _print_pdf(html_doc: str, out: Path, header_left: str, footer_left: str, color: str) -> dict[str, Any]:
     footer = (
         f'<div style="font-family:Segoe UI,Arial,sans-serif;font-size:7.5px;color:#6b7280;width:100%;padding:0 14mm;'

@@ -19,9 +19,13 @@ from typing import Any
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 
-from app.agents import aeo, automation, competitor, content, conversion, crawler_agent, geo, local, strategist, technical
+from app.agents import (
+    aeo, automation, competitor, content, conversion, crawler_agent, geo, keywords, local, strategist, technical,
+)
+from app.agents import serp as serp_agent
 from app.agents.base import (
-    AGENTS, DEPENDENCIES, MODULE_AGENT, AgentOutput, AgentReporter, InvestigationInput, SharedState, short,
+    AGENTS, CONTEXT_FREE, DEPENDENCIES, MODULE_AGENT, AgentOutput, AgentReporter, InvestigationInput, SharedState,
+    domain_placeholder, short,
 )
 from app.agents.common import digest_pages
 from app.core.db import SessionLocal, utcnow
@@ -29,18 +33,22 @@ from app.core.events import EventEmitter
 from app.crawler.safe_http import SafeHttpClient, UnsafeURLError, validate_url
 from app.crawler.parse import parse_page
 from app.llm.router import LLMContext, LLMUnavailable, structured
-from app.models import AgentRun, BrowserArtifact, Competitor, Finding, Investigation, InvestigationPage, UsageRecord
+from app.models import (
+    AgentRun, BrowserArtifact, Client, Competitor, Finding, Investigation, InvestigationPage, UsageRecord,
+)
 
 log = logging.getLogger("orchestrator")
-SPECIALISTS = {"technical": technical, "content": content, "aeo": aeo, "geo": geo, "local": local,
-               "competitor": competitor, "conversion": conversion, "automation": automation}
+SPECIALISTS = {"technical": technical, "content": content, "serp": serp_agent, "keywords": keywords, "aeo": aeo, "geo": geo,
+               "local": local, "competitor": competitor, "conversion": conversion, "automation": automation}
 TASKS = {
     "technical": "Inspect crawlability, indexability, metadata, redirects, links, structured data and performance across the crawled pages.",
     "content": "Assess content depth, search intent and service-page coverage; map offered services to landing pages.",
+    "serp": "Search Google for the business's services, brand and places within the audit's search budget; share the results.",
+    "keywords": "Discover keywords from the audit's Google results, classify intent and rank content opportunities.",
     "aeo": "Measure question/answer coverage and FAQ structure; draft missing customer questions from on-site facts.",
     "geo": "Assess entity clarity, brand consistency, AI-crawler access and third-party citation footprint.",
-    "local": "Check NAP consistency, local markup, map presence and service-area landing pages.",
-    "competitor": "Assemble the competitor set, crawl each competitor and build a comparison matrix.",
+    "local": "Check NAP consistency, local markup, map presence, service-area pages and Google's local pack.",
+    "competitor": "Find competitors that share the business's Google results, crawl each one and build a comparison matrix.",
     "conversion": "Audit CTAs, enquiry paths, forms and trust signals using the rendered browser session.",
     "automation": "Map observed enquiry-handling gaps to AI automation opportunities.",
 }
@@ -57,6 +65,66 @@ class BusinessContext(BaseModel):
     audience: str = Field(description="Who the site addresses, from evidence")
     locations_mentioned: list[str] = Field(default_factory=list)
     discrepancies: list[str] = Field(default_factory=list, description="Where the brief and the site disagree")
+    business_name: str | None = Field(None, description="The business's own name exactly as the site presents it")
+    city: str | None = Field(None, description="City of the business's main location, only if the site states it")
+    country: str | None = Field(None, description="Country of the business, only if the site states or clearly implies it")
+    industry: str | None = Field(None, description="Short industry label, e.g. 'Plumbing' or 'Digital marketing agency'")
+    language: str | None = Field(None, description="Main language of the site's content, e.g. 'English'")
+
+
+COUNTRY_CODES = {"in": "India", "us": "United States", "gb": "United Kingdom", "uk": "United Kingdom", "au": "Australia",
+                 "ca": "Canada", "ae": "United Arab Emirates", "sg": "Singapore", "nz": "New Zealand", "ie": "Ireland",
+                 "za": "South Africa", "de": "Germany", "fr": "France", "es": "Spain", "it": "Italy", "nl": "Netherlands"}
+LANG_NAMES = {"en": "English", "hi": "Hindi", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
+              "pt": "Portuguese", "nl": "Dutch", "ar": "Arabic", "mr": "Marathi", "ta": "Tamil", "te": "Telugu",
+              "bn": "Bengali", "gu": "Gujarati", "kn": "Kannada", "ml": "Malayalam", "pa": "Punjabi", "ur": "Urdu"}
+ORG_TYPES = {"Organization", "Corporation", "LocalBusiness", "ProfessionalService", "MarketingAgency", "Store",
+             "HomeAndConstructionBusiness", "Restaurant", "MedicalBusiness", "LegalService", "FinancialService",
+             "AutomotiveBusiness", "Dentist", "Physician", "RealEstateAgent", "TravelAgency", "EducationalOrganization"}
+
+
+def site_details(s: SharedState) -> dict[str, tuple[str, str]]:
+    """Business details stated in the site's own markup: field -> (value, source). Deterministic."""
+    from app.agents.local import _addr_str, _find  # noqa: F401  (shared JSON-LD walker)
+
+    html = s.html_pages()
+    out: dict[str, tuple[str, str]] = {}
+    if not html:
+        return out
+    nodes: list[dict] = []
+    for p in html[:6]:
+        _find(p.get("jsonld") or [], ORG_TYPES, nodes)
+    for n in nodes:
+        name = n.get("name")
+        if isinstance(name, str) and 1 < len(name.strip()) <= 120 and "name" not in out:
+            out["name"] = (name.strip(), "schema.org Organization name")
+        addr = n.get("address")
+        addr = addr[0] if isinstance(addr, list) and addr else addr
+        if isinstance(addr, dict):
+            loc = addr.get("addressLocality")
+            ctry = addr.get("addressCountry")
+            ctry = ctry.get("name") if isinstance(ctry, dict) else ctry
+            if isinstance(loc, str) and loc.strip() and "city" not in out:
+                out["city"] = (loc.strip()[:120], "schema.org address")
+            if isinstance(ctry, str) and ctry.strip() and "country" not in out:
+                c = ctry.strip()
+                out["country"] = (COUNTRY_CODES.get(c.lower(), c)[:120], "schema.org address")
+    home = html[0]
+    og = home.get("open_graph") or {}
+    site_name = og.get("og:site_name") or og.get("site_name") if isinstance(og, dict) else None
+    if "name" not in out and isinstance(site_name, str) and 1 < len(site_name.strip()) <= 120:
+        out["name"] = (site_name.strip(), "og:site_name")
+    lang = (home.get("lang") or "").strip().lower()
+    if lang and LANG_NAMES.get(lang[:2]):
+        out["language"] = (LANG_NAMES[lang[:2]], "html lang attribute")
+    if "name" not in out and home.get("title"):
+        segs = [x.strip() for x in re.split(r"\s+[|\-–—:·]\s+", home["title"]) if x.strip()]
+        label = re.sub(r"[^a-z0-9]", "", domain_placeholder(s.inv.url).split(".")[0])
+        pick = next((x for x in segs if label and (label in re.sub(r"[^a-z0-9]", "", x.lower())
+                                                    or re.sub(r"[^a-z0-9]", "", x.lower()) in label)), None)
+        if pick and len(pick) <= 80:
+            out["name"] = (pick, "homepage title")
+    return out
 
 
 def _inv_input(inv: Investigation) -> InvestigationInput:
@@ -80,6 +148,8 @@ class Orchestrator:
         self.state: SharedState | None = None
         self._cancel_checked = 0.0
         self._cancel_cached = False
+        self.selected: list[str] = []
+        self.context_ready = asyncio.Event()
 
     # ------------------------------------------------------------------ helpers
     async def _set_inv(self, **values: Any) -> None:
@@ -159,18 +229,22 @@ class Orchestrator:
             await self.run_crawler(orch)
             if not self.state.html_pages():
                 raise RuntimeError("No HTML pages could be retrieved from the website; nothing to investigate.")
-            # 4. business context
+            # 4 + 5. business context and specialists run concurrently: agents that need the context wait for it,
+            # the others (CONTEXT_FREE) start straight after the crawl.
             await self._check_cancel()
-            await self.business_context(orch)
-            # 5. specialists
             await self._phase("investigating", f"{len(selected)} specialist agents investigating")
-            await orch.status("communicating", "Delegating tasks to specialists and tracking dependencies")
             done = {k: asyncio.Event() for k in AGENTS}
             done["crawler"].set()
             for k in AGENTS:
                 if k not in selected and k not in ("orchestrator", "crawler", "strategist"):
                     done[k].set()
-            results = await asyncio.gather(*(self.run_specialist(k, done) for k in SPECIALISTS if k in selected))
+            ctx_task = asyncio.create_task(self._business_context_safe(orch))
+            try:
+                results = await asyncio.gather(*(self.run_specialist(k, done) for k in SPECIALISTS if k in selected))
+                await ctx_task
+            finally:
+                if not ctx_task.done():
+                    ctx_task.cancel()
             failed = [k for k, ok in zip([k for k in SPECIALISTS if k in selected], results) if not ok]
             # 6. validation
             await self._check_cancel()
@@ -207,11 +281,14 @@ class Orchestrator:
         keys = {MODULE_AGENT[m] for m in mods if m in MODULE_AGENT}
         if "automation" in keys:
             keys |= {"conversion", "content"}  # automation depends on these
-        if "aeo" in keys or "competitor" in keys:
+        if "keywords" in keys:
+            keys |= {"serp", "content"}  # keyword research is built on the audit's SERP snapshots
+        if "aeo" in keys or "competitor" in keys or "serp" in keys:
             keys.add("content")
         if "geo" in keys:
             keys.add("technical")
-        return [k for k in SPECIALISTS if k in keys]
+        self.selected = [k for k in SPECIALISTS if k in keys]
+        return self.selected
 
     async def _agent_status(self, key: str, status: str, task: str | None = None) -> None:
         async with SessionLocal() as db:
@@ -282,6 +359,17 @@ class Orchestrator:
         await r.message("orchestrator", out.summary, kind="result", data={"pages": len(s.pages), "html_pages": len(s.html_pages())})
 
     # ------------------------------------------------------------------ business context
+    async def _business_context_safe(self, orch: AgentReporter) -> None:
+        """Business context never blocks the audit: on any failure, agents continue with the brief."""
+        try:
+            await self.business_context(orch)
+        except Exception as e:  # noqa: BLE001 — degrade, don't fail the investigation
+            log.exception("business context failed")
+            await orch.warn(f"Business context step failed ({type(e).__name__}); agents continue with the brief only.")
+        finally:
+            self.context_ready.set()
+            await orch.status("communicating", "Delegating tasks to specialists and tracking dependencies")
+
     async def business_context(self, orch: AgentReporter) -> None:
         s = self.state
         async with SessionLocal() as db:
@@ -296,7 +384,9 @@ class Orchestrator:
                     BusinessContext,
                     "You are the orchestrator of a website investigation. Summarise the business strictly from the evidence. "
                     "Note discrepancies between the agency's brief and the site.",
-                    f"BRIEF: business={s.inv.business_name}; industry={s.inv.industry}; city={s.inv.city}; services={s.inv.services}\n\n"
+                    f"BRIEF: business={s.inv.business_name}"
+                    + (" (placeholder from the domain: read the real name from the site)" if self._needs("business_name") else "")
+                    + f"; industry={s.inv.industry}; city={s.inv.city}; country={s.inv.country}; services={s.inv.services}\n\n"
                     f"{digest_pages(s, 5, 1200, prefer='about|home|service')}",
                     tier="fast", ctx=LLMContext(s.inv.workspace_id, s.inv.id, "orchestrator"), purpose="business context",
                     max_tokens=2000)
@@ -305,10 +395,69 @@ class Orchestrator:
             except LLMUnavailable as e:
                 s.business_context = {"summary": None, "offerings": s.inv.services, "note": f"AI unavailable: {str(e)[:120]}"}
                 t["summary"] = "LLM unavailable; using the brief as context"
+        await self.infer_details(orch)
         await self._set_inv(business_context=s.business_context)
         if s.business_context.get("summary"):
             await orch.message("all", f"Shared business context: {short(s.business_context['summary'], 280)}", kind="context",
                                data={"offerings": s.business_context.get("offerings", [])[:12]})
+
+    def _needs(self, field: str) -> bool:
+        """True when the investigation was started without this business detail (one-URL start)."""
+        i = self.state.inv
+        if field == "business_name":
+            return not (i.business_name or "").strip() or i.business_name == domain_placeholder(i.url)
+        val = getattr(i, field)
+        return not val
+
+    async def infer_details(self, orch: AgentReporter) -> None:
+        """Fill business details the brief left out from the site itself (markup first, then the AI context)."""
+        s = self.state
+        bc = s.business_context or {}
+        site = site_details(s)
+        found: dict[str, tuple[Any, str]] = {}
+        if self._needs("business_name"):
+            if "name" in site:
+                found["business_name"] = site["name"]
+            elif (bc.get("business_name") or "").strip():
+                found["business_name"] = (bc["business_name"].strip()[:200], "AI business context")
+        for f in ("city", "country"):
+            if self._needs(f):
+                if f in site:
+                    found[f] = site[f]
+                elif (bc.get(f) or "").strip():
+                    found[f] = (bc[f].strip()[:120], "AI business context")
+        if self._needs("industry") and (bc.get("industry") or "").strip():
+            found["industry"] = (bc["industry"].strip()[:200], "AI business context")
+        if self._needs("language"):
+            if "language" in site:
+                found["language"] = site["language"]
+            elif (bc.get("language") or "").strip():
+                found["language"] = (bc["language"].strip()[:40], "AI business context")
+        if self._needs("services") and bc.get("offerings"):
+            found["services"] = ([str(o)[:200] for o in bc["offerings"] if str(o).strip()][:10], "AI business context (site offerings)")
+        found = {k: v for k, v in found.items() if v[0]}
+        if not found:
+            return
+        values = {k: v[0] for k, v in found.items()}
+        for k, v in values.items():
+            setattr(s.inv, k, v)
+        s.business_context = {**bc, "inferred": {k: {"value": v[0], "source": v[1]} for k, v in found.items()}}
+        await self._set_inv(**values)
+        if "business_name" in values and s.inv.client_id:
+            async with SessionLocal() as db:  # an auto-created client still carrying the placeholder takes the real name
+                cl = await db.get(Client, s.inv.client_id)
+                if cl and cl.workspace_id == s.inv.workspace_id:
+                    if cl.name == domain_placeholder(s.inv.url):
+                        cl.name = values["business_name"]
+                    for f in ("city", "country", "industry"):
+                        if f in values and not getattr(cl, f):
+                            setattr(cl, f, values[f])
+                    await db.commit()
+        text = "Inferred business details from the site: " + "; ".join(
+            f"{k.replace('_', ' ')} = {', '.join(v) if isinstance(v, list) else v}" for k, v in values.items())
+        await self.emitter.emit("investigation.details_inferred", "orchestrator", text="Inferred business details from the site",
+                                fields={k: {"value": v[0], "source": v[1]} for k, v in found.items()})
+        await orch.message("all", short(text, 400), kind="context", data={"inferred": {k: v[1] for k, v in found.items()}})
 
     # ------------------------------------------------------------------ specialists
     async def run_specialist(self, key: str, done: dict[str, asyncio.Event]) -> bool:
@@ -327,11 +476,14 @@ class Orchestrator:
                                    "affected_urls": f.affected_urls, "evidence_type": f.evidence_type, "evidence": f.evidence,
                                    "business_impact": f.business_impact, "recommended_action": f.recommended_action,
                                    "effort": f.effort, "validated": f.validated})
+            if key == "serp":
+                await serp_agent.restore(s, (ck.output or {}).get("data", {}))
             await self.emitter.emit("agent.restored", key, reason="checkpoint", findings=len(rows))
             done[key].set()
             return True
 
-        deps = [d for d in DEPENDENCIES.get(key, []) if d in done]
+        # only dependencies that run in this investigation (an unselected module is not a missing input)
+        deps = [d for d in DEPENDENCIES.get(key, []) if d in done and (d == "crawler" or d in self.selected)]
         await self.emitter.emit("agent.assigned", key, by="orchestrator", task=TASKS[key])
         await r.status("assigned", TASKS[key])
         await self.emitter.emit("agent.message_sent", "orchestrator", to=key, text=TASKS[key], kind="delegation", refs=[], data={})
@@ -339,6 +491,9 @@ class Orchestrator:
         if pending:
             await r.status("waiting_for_dependency", "Waiting for " + ", ".join(AGENTS[d]["name"] for d in pending), waiting_on=pending)
             await asyncio.gather(*(done[d].wait() for d in pending))
+        if key not in CONTEXT_FREE and not self.context_ready.is_set():
+            await r.status("waiting_for_dependency", "Waiting for the Orchestrator's business context", waiting_on=["orchestrator"])
+            await self.context_ready.wait()
         for d in deps:
             if d == "crawler":
                 continue
@@ -427,33 +582,37 @@ class Orchestrator:
         if to_verify_live:
             await orch.message("crawler", f"Requesting verification fetch for {min(5, len(to_verify_live))} URL(s) cited by specialists but not in the crawl.", kind="request")
             await self._agent_status("crawler", "working", "Verification fetch requested by Orchestrator")
-            async with SafeHttpClient() as http:
-                for f in to_verify_live[:5]:
-                    url = f.get("affected_url") or ""
-                    async with orch.tool("verification_fetch", url) as t:
-                        try:
-                            res = await http.fetch(url)
-                            followups += 1
-                            if res.status_code == 200 and "html" in res.content_type:
-                                parsed = await asyncio.to_thread(parse_page, res.final_url, res.text, res.headers)
-                                quote = (f.get("evidence") or {}).get("snippet")
-                                if quote and _norm(quote)[:120] in _norm(parsed["text"]):
-                                    updates[f["id"]] = {"validated": True, "validation_note": "Verified by follow-up fetch."}
-                                    verified += 1
-                                    t["summary"] = "quote verified"
-                                else:
-                                    updates[f["id"]] = {"validated": False, "confidence": min(f["confidence"], 0.4),
-                                                        "validation_note": "Follow-up fetch did not confirm the quoted evidence."}
-                                    downgraded += 1
-                                    t["summary"] = "not confirmed"
-                            else:
-                                updates[f["id"]] = {"status": "dismissed", "validation_note": f"Cited URL returned HTTP {res.status_code}; finding dismissed."}
-                                dismissed_ids.add(f["id"])
-                                t["summary"] = f"HTTP {res.status_code} → dismissed"
-                        except Exception as e:
-                            updates[f["id"]] = {"status": "dismissed", "validation_note": f"Cited URL could not be fetched ({str(e)[:80]}); dismissed."}
-                            dismissed_ids.add(f["id"])
-                            t["summary"] = "unreachable → dismissed"
+            async def verify(http: SafeHttpClient, f: dict) -> tuple[str, bool]:
+                url = f.get("affected_url") or ""
+                async with orch.tool("verification_fetch", url) as t:
+                    try:
+                        res = await http.fetch(url)
+                        if res.status_code == 200 and "html" in res.content_type:
+                            parsed = await asyncio.to_thread(parse_page, res.final_url, res.text, res.headers)
+                            quote = (f.get("evidence") or {}).get("snippet")
+                            if quote and _norm(quote)[:120] in _norm(parsed["text"]):
+                                updates[f["id"]] = {"validated": True, "validation_note": "Verified by follow-up fetch."}
+                                t["summary"] = "quote verified"
+                                return "verified", True
+                            updates[f["id"]] = {"validated": False, "confidence": min(f["confidence"], 0.4),
+                                                "validation_note": "Follow-up fetch did not confirm the quoted evidence."}
+                            t["summary"] = "not confirmed"
+                            return "downgraded", True
+                        updates[f["id"]] = {"status": "dismissed", "validation_note": f"Cited URL returned HTTP {res.status_code}; finding dismissed."}
+                        dismissed_ids.add(f["id"])
+                        t["summary"] = f"HTTP {res.status_code} → dismissed"
+                        return "dismissed", True
+                    except Exception as e:
+                        updates[f["id"]] = {"status": "dismissed", "validation_note": f"Cited URL could not be fetched ({str(e)[:80]}); dismissed."}
+                        dismissed_ids.add(f["id"])
+                        t["summary"] = "unreachable → dismissed"
+                        return "dismissed", False
+
+            async with SafeHttpClient() as http:  # the follow-up fetches are independent: run them together
+                outcomes = await asyncio.gather(*(verify(http, f) for f in to_verify_live[:5]))
+            followups += sum(1 for _, fetched in outcomes if fetched)
+            verified += sum(1 for o, _ in outcomes if o == "verified")
+            downgraded += sum(1 for o, _ in outcomes if o == "downgraded")
             await self._agent_status("crawler", "completed", "Verification fetches returned to Orchestrator")
             await self.emitter.emit("agent.message_sent", "crawler", to="orchestrator", kind="result",
                                     text=f"Verification fetches complete for {followups} URL(s).", refs=[], data={})

@@ -27,11 +27,13 @@ export const FLOW_ORDER = [
   "crawler",
   "technical",
   "content",
+  "serp",
   "local",
   "conversion",
   "geo",
   "aeo",
   "competitor",
+  "keywords",
   "automation",
   "strategist",
 ];

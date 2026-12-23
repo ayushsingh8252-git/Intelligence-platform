@@ -23,9 +23,10 @@ def test_landing_renders_and_ctas_work(anon: Page):
     first = anon.locator("#faq details").first
     first.locator("summary").click()
     expect(first).to_have_attribute("open", "")
-    # primary CTA -> register, secondary -> login
-    anon.get_by_role("link", name="Start an investigation").first.click()
-    expect(anon).to_have_url(re.compile(r"/register"))
+    # primary CTA: paste a URL -> register, carrying the site to investigate after sign-up; secondary -> login
+    anon.get_by_label("Website to investigate").first.fill("example.com")
+    anon.get_by_label("Website to investigate").first.press("Enter")
+    expect(anon).to_have_url(re.compile(r"/register\?next=.*example\.com"))
     anon.go_back()
     anon.get_by_role("link", name=re.compile(r"^Log in$")).first.click()
     expect(anon).to_have_url(re.compile(r"/login"))

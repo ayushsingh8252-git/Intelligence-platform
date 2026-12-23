@@ -2,7 +2,8 @@
 
 * Claims jobs from Postgres with FOR UPDATE SKIP LOCKED (safe with many workers).
 * Heartbeats running jobs; jobs whose worker died are re-queued (investigations resume from agent checkpoints).
-* Runs the monitoring scheduler (repeat investigations).
+* Runs the monitoring scheduler (repeat investigations) and the rank-tracker scheduler (due keyword checks,
+  within the SerpApi daily budget).
 """
 
 from __future__ import annotations
@@ -18,11 +19,14 @@ from sqlalchemy import select, text, update
 
 from app.core.config import settings
 from app.core.db import SessionLocal, utcnow
-from app.models import Investigation, Job, ScheduledJob, WorkerHeartbeat
+from app.models import Investigation, Job, RankKeyword, ScheduledJob, WorkerHeartbeat, Workspace
 
 log = logging.getLogger("worker")
 WORKER_ID = f"{socket.gethostname()}-{os.getpid()}"
 STALE_AFTER = timedelta(minutes=3)
+RANK_TICK_MAX = 5                    # rank checks enqueued per scheduler tick
+RANK_SCHEDULE_SHARE = 0.5            # scheduled rank checks may use at most this share of the SerpApi daily budget
+RANK_CLAIM_HOLD = timedelta(hours=2)  # a claimed keyword is not re-enqueued while its job is pending
 
 
 async def enqueue(kind: str, ref_id: str, workspace_id: str | None = None, max_attempts: int = 2) -> str:
@@ -79,6 +83,11 @@ async def _run_job(job: Job) -> None:
             await render_report_pdf(job.ref_id)
         elif job.kind == "proposal_pdf":
             await render_proposal_pdf(job.ref_id)
+        elif job.kind == "rank_check":
+            from app.api.routes.serp import perform_rank_check
+            out = await perform_rank_check(job.ref_id, scheduled=True)
+            if out.get("check") and out["check"].get("error"):
+                status, error = "failed", out["check"]["error"]
         else:
             status, error = "failed", f"unknown job kind {job.kind}"
     except Exception as e:
@@ -126,6 +135,35 @@ async def _scheduler_tick() -> None:
                 await db.rollback()
 
 
+async def _rank_tick(workspace_id: str | None = None) -> list[str]:
+    """Enqueue rank checks for due keywords (active, next_check_at <= now), a few per tick, never past the share of
+    the SerpApi daily budget reserved for scheduled checks. Returns the keyword ids enqueued."""
+    from app.integrations.serpapi import day_usage, serp_enabled
+    if not serp_enabled():
+        return []
+    du = await day_usage()
+    room = min(RANK_TICK_MAX, int(du["budget"] * RANK_SCHEDULE_SHARE) - du["used"])
+    if room <= 0:
+        return []
+    now = utcnow()
+    async with SessionLocal() as db:
+        stmt = (select(RankKeyword).join(Workspace, Workspace.id == RankKeyword.workspace_id)
+                .where(RankKeyword.active.is_(True), RankKeyword.next_check_at <= now, Workspace.is_suspended.is_(False))
+                .order_by(RankKeyword.next_check_at).limit(room).with_for_update(of=RankKeyword, skip_locked=True))
+        if workspace_id:
+            stmt = stmt.where(RankKeyword.workspace_id == workspace_id)
+        due = (await db.scalars(stmt)).all()
+        for kw in due:
+            kw.next_check_at = now + RANK_CLAIM_HOLD  # the job sets the real next check time
+        await db.commit()
+        claimed = [(kw.id, kw.workspace_id) for kw in due]
+    for kid, ws in claimed:
+        await enqueue("rank_check", kid, ws, max_attempts=1)  # one attempt: a retry could spend a second search
+    if claimed:
+        log.info("enqueued %s rank check(s)", len(claimed))
+    return [k for k, _ in claimed]
+
+
 async def _worker_heartbeat(active: int) -> None:
     async with SessionLocal() as db:
         hb = await db.get(WorkerHeartbeat, WORKER_ID)
@@ -147,6 +185,10 @@ async def main() -> None:
             if tick % 15 == 0:
                 await _recover_stale()
                 await _scheduler_tick()
+                try:
+                    await _rank_tick()
+                except Exception:
+                    log.exception("rank tracker scheduler failed")
             await _worker_heartbeat(len(running))
             while len(running) < settings.worker_concurrency:
                 job = await _claim()

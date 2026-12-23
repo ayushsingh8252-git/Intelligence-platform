@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections import defaultdict
 from urllib.parse import urlsplit
@@ -19,10 +20,37 @@ def _is_indexable(p: dict) -> bool:
 
 
 async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
+    tasks: list[asyncio.Task] = []
+    try:
+        return await _run(r, s, tasks)
+    finally:  # never leave a PageSpeed request running after a timeout / retry
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+
+
+async def _run(r: AgentReporter, s: SharedState, tasks: list[asyncio.Task]) -> AgentOutput:
     pages = s.pages
     html = s.html_pages()
     root = s.crawl.get("final_root_url") or s.inv.url
     await r.status("working", f"Running deterministic checks across {len(pages)} crawled URLs")
+
+    # PageSpeed Insights is the slow step (a remote Lighthouse run): start it now, check everything else meanwhile.
+    async def pagespeed() -> dict | None:
+        async with r.tool("pagespeed_insights", f"mobile performance for {root}") as t:
+            try:
+                data = await run_pagespeed(root, "mobile")
+                t["summary"] = f"Performance score {data['performance_score']}/100"
+                s.mark("pagespeed", "available", "Google PageSpeed Insights API")
+                return data
+            except (ProviderUnavailable, Exception) as e:
+                t["summary"] = f"Unavailable: {str(e)[:120]}"
+                s.mark("pagespeed", "unavailable", str(e)[:200])
+                await r.warn(f"PageSpeed Insights unavailable: {str(e)[:150]}")
+                return None
+
+    psi_task = asyncio.create_task(pagespeed())
+    tasks.append(psi_task)
 
     # ---------- site-level
     async with r.tool("robots_parser", "robots.txt and AI crawler directives") as t:
@@ -383,16 +411,7 @@ async def run(r: AgentReporter, s: SharedState) -> AgentOutput:
             recommended_action="Use E.164 format, e.g. tel:+15032779827 (no '00' after '+').", effort="low"))
 
     # ---------- performance: PSI (provider) with honest fallback to browser lab metrics
-    psi_data = None
-    async with r.tool("pagespeed_insights", f"mobile performance for {root}") as t:
-        try:
-            psi_data = await run_pagespeed(root, "mobile")
-            t["summary"] = f"Performance score {psi_data['performance_score']}/100"
-            s.mark("pagespeed", "available", "Google PageSpeed Insights API")
-        except (ProviderUnavailable, Exception) as e:
-            t["summary"] = f"Unavailable: {str(e)[:120]}"
-            s.mark("pagespeed", "unavailable", str(e)[:200])
-            await r.warn(f"PageSpeed Insights unavailable: {str(e)[:150]}")
+    psi_data = await psi_task
     if psi_data:
         lab = psi_data["lab"]
         fld = psi_data["field"]

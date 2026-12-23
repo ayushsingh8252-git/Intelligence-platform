@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import admin, auth, clients, findings, intel, investigations, sales, workspaces
+from app.api.routes import admin, assistant, auth, clients, findings, intel, investigations, sales, serp, serp_audit, workspaces
 from app.core.config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -45,7 +45,7 @@ async def security(request: Request, call_next):
 
 
 for r in (auth.router, workspaces.router, clients.router, investigations.router, investigations.artifacts_router, findings.router,
-          sales.router, sales.public, intel.router, admin.router, admin.admin):
+          sales.router, sales.public, intel.router, admin.router, admin.admin, serp.router, serp_audit.router, assistant.router):
     app.include_router(r, prefix="/api")
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
 import {
   ArrowUpRight,
   Bot,
@@ -11,6 +11,7 @@ import {
   Globe,
   LayoutGrid,
   ListChecks,
+  Loader2,
   MessageSquareText,
   MonitorPlay,
   Radar,
@@ -18,6 +19,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/format";
+import { CountUp, EASE } from "@/components/ui";
 
 /**
  * Product showcase for the landing page. Every value shown comes from a real investigation of
@@ -56,10 +58,22 @@ const AREAS = [
   ["Technical", 76],
 ] as const;
 
+const TAB_MS = 7000;
+
 export function Showcase() {
   const [tab, setTab] = React.useState<TabKey>("findings");
+  const [paused, setPaused] = React.useState(false);
+  const reduce = useReducedMotion();
+  const ref = React.useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { margin: "-20% 0px -20% 0px" });
+  const auto = !reduce && inView && !paused;
+  React.useEffect(() => {
+    if (!auto) return;
+    const t = setTimeout(() => setTab((cur) => TABS[(TABS.findIndex((x) => x.key === cur) + 1) % TABS.length].key), TAB_MS);
+    return () => clearTimeout(t);
+  }, [auto, tab]);
   return (
-    <div>
+    <div ref={ref} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       <div className="grid grid-cols-3 rule-t rule-b" role="tablist" aria-label="Product views">
         {TABS.map((t, i) => (
           <button
@@ -69,12 +83,23 @@ export function Showcase() {
             aria-label={t.label}
             onClick={() => setTab(t.key)}
             className={cn(
-              "relative flex h-[68px] items-center justify-center gap-2.5 text-[15px] transition-colors md:text-[17px]",
+              "press relative flex h-[68px] items-center justify-center gap-2.5 text-[15px] transition-colors duration-200 md:text-[17px]",
               i > 0 && "border-l border-rule",
               tab === t.key ? "text-fg" : "text-subtle hover:text-muted",
             )}
           >
-            {tab === t.key && <motion.span layoutId="tab-bg" className="absolute inset-1.5 rounded-lg bg-bg-muted/70" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+            {tab === t.key && (
+              <motion.span layoutId="tab-bg" className="absolute inset-1.5 overflow-hidden rounded-lg bg-bg-muted/70" transition={{ type: "spring", stiffness: 500, damping: 40 }}>
+                {/* auto-advance progress, as a hairline at the foot of the active tab */}
+                <motion.span
+                  key={`${t.key}-${auto}`}
+                  className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-fg/70"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: auto ? 1 : 0 }}
+                  transition={{ duration: auto ? TAB_MS / 1000 : 0.2, ease: "linear" }}
+                />
+              </motion.span>
+            )}
             <t.icon className="relative size-4" aria-hidden />
             <span className="relative hidden sm:inline">{t.label}</span>
           </button>
@@ -87,7 +112,13 @@ export function Showcase() {
             <div className="min-w-0 flex-1">
               <TopBar />
               <AnimatePresence mode="wait">
-                <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+                <motion.div
+                  key={tab}
+                  initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, filter: "blur(2px)", transition: { duration: 0.15 } }}
+                  transition={{ duration: 0.5, ease: EASE }}
+                >
                   {tab === "findings" && <FindingsPane />}
                   {tab === "studio" && <StudioPane />}
                   {tab === "evidence" && <EvidencePane />}
@@ -165,10 +196,12 @@ function FindingsPane() {
           <span>Evidence</span>
         </div>
         {FINDINGS.map((f, i) => (
-          <div
+          <motion.div
             key={f.t}
             className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-border px-5 py-3 text-[13px] md:grid-cols-[1fr_120px_130px]"
-            style={{ opacity: i > 4 ? 1 - (i - 4) * 0.3 : 1 }}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: i > 4 ? 1 - (i - 4) * 0.3 : 1, y: 0 }}
+            transition={{ duration: 0.5, ease: EASE, delay: 0.08 + i * 0.05 }}
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -186,25 +219,32 @@ function FindingsPane() {
             >
               {f.ev}
             </span>
-          </div>
+          </motion.div>
         ))}
       </div>
       <div className="hidden border-l border-border p-5 lg:block">
         <div className="text-[13px] font-medium">Readiness by area</div>
         <div className="text-[12px] text-subtle">Deterministic score from validated findings</div>
         <div className="mt-4 flex items-baseline gap-2">
-          <span className="font-display text-[44px] leading-none">86</span>
+          <span className="font-display text-[44px] leading-none">
+            <CountUp value={86} />
+          </span>
           <span className="text-[12px] text-subtle">overall</span>
         </div>
         <div className="mt-5 space-y-3">
-          {AREAS.map(([k, v]) => (
+          {AREAS.map(([k, v], i) => (
             <div key={k}>
               <div className="flex justify-between text-[12px]">
                 <span className="text-muted">{k}</span>
                 <span className="tabular">{v}</span>
               </div>
-              <div className="mt-1 h-1.5 rounded-full bg-bg-muted">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${v}%` }} />
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg-muted">
+                <motion.div
+                  className="h-full origin-left rounded-full bg-accent"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: v / 100 }}
+                  transition={{ duration: 0.9, ease: EASE, delay: 0.15 + i * 0.06 }}
+                />
               </div>
             </div>
           ))}
@@ -212,6 +252,19 @@ function FindingsPane() {
       </div>
     </div>
   );
+}
+
+/** Replays the real run's agent order: each agent shows as working, then done. */
+function useReplay(n: number, stepMs = 650) {
+  const reduce = useReducedMotion();
+  const [done, setDone] = React.useState(reduce ? n : 0);
+  React.useEffect(() => {
+    if (reduce) return;
+    if (done >= n) return;
+    const t = setTimeout(() => setDone((d) => d + 1), done === 0 ? 350 : stepMs);
+    return () => clearTimeout(t);
+  }, [done, n, stepMs, reduce]);
+  return reduce ? n : done;
 }
 
 function StudioPane() {
@@ -230,30 +283,55 @@ function StudioPane() {
     { who: "Orchestrator", what: "dismissed “Missing explicit FAQ section”: contradicted by a verified check on crawled pages", tone: "warn" },
     { who: "Strategist", what: "ranked 34 validated findings and wrote the executive summary", tone: "muted" },
   ];
+  const done = useReplay(agents.length);
   return (
     <div className="grid lg:grid-cols-[1fr_1fr]">
       <div className="dot-grid relative space-y-2.5 p-5">
         {agents.map(([n, d], i) => (
-          <div key={n} className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)]" style={{ marginLeft: i === 0 || i === agents.length - 1 ? 0 : 24 }}>
+          <motion.div
+            key={n}
+            className={cn(
+              "flex items-center gap-3 rounded-lg border bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-300",
+              i === done ? "border-accent/40" : "border-border",
+            )}
+            style={{ marginLeft: i === 0 || i === agents.length - 1 ? 0 : 24 }}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: i <= done ? 1 : 0.45, x: 0 }}
+            transition={{ duration: 0.45, ease: EASE, delay: i * 0.04 }}
+          >
             <span className="grid size-6 place-items-center rounded bg-bg-muted text-[9px] font-semibold text-muted">{n.slice(0, 3).toUpperCase()}</span>
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] font-medium">{n}</div>
-              <div className="truncate text-[11.5px] text-subtle">{d}</div>
+              <div className={cn("truncate text-[11.5px]", i === done ? "text-shimmer" : "text-subtle")}>{d}</div>
             </div>
-            <CheckCircle2 className="size-3.5 text-ok" />
-          </div>
+            {i < done ? (
+              <motion.span initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 600, damping: 26 }}>
+                <CheckCircle2 className="size-3.5 text-ok" />
+              </motion.span>
+            ) : i === done ? (
+              <Loader2 className="size-3.5 animate-spin text-accent" />
+            ) : (
+              <span className="size-3.5 rounded-full border border-dashed border-border-strong" />
+            )}
+          </motion.div>
         ))}
       </div>
       <div className="border-l border-border">
         <div className="border-b border-border px-5 py-3 text-[13px] font-medium">Agent communications</div>
         <ul className="divide-y divide-border">
-          {feed.map((f) => (
-            <li key={f.what} className="flex gap-3 px-5 py-3 text-[12.5px]">
+          {feed.map((f, i) => (
+            <motion.li
+              key={f.what}
+              className="flex gap-3 px-5 py-3 text-[12.5px]"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: i < Math.max(1, done) ? 1 : 0, y: i < Math.max(1, done) ? 0 : 6 }}
+              transition={{ duration: 0.45, ease: EASE }}
+            >
               <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", f.tone === "accent" ? "bg-accent" : f.tone === "warn" ? "bg-warn" : "bg-border-strong")} />
               <p className="text-muted">
                 <span className="font-medium text-fg">{f.who}</span> {f.what}
               </p>
-            </li>
+            </motion.li>
           ))}
         </ul>
       </div>
@@ -318,20 +396,22 @@ export function Steps() {
     ["04", "Deliver", "White-label report, tasks and a proposal the client can accept."],
   ];
   const [active, setActive] = React.useState(0);
+  const reduce = useReducedMotion();
   React.useEffect(() => {
+    if (reduce) return;
     const t = setInterval(() => setActive((a) => (a + 1) % steps.length), 3200);
     return () => clearInterval(t);
-  }, [steps.length]);
+  }, [steps.length, reduce]);
   return (
     <div className="grid gap-2 sm:grid-cols-4">
       {steps.map(([n, t, d], i) => (
-        <button key={n} onClick={() => setActive(i)} className="relative overflow-hidden rounded-lg bg-bg-muted/70 p-3 text-left">
+        <button key={n} onClick={() => setActive(i)} className="press relative overflow-hidden rounded-lg border border-border bg-bg-subtle p-3 text-left">
           {active === i && (
             <motion.span
               key={`p-${i}-${active}`}
-              className="absolute inset-y-0 left-0 bg-bg-muted"
-              initial={{ width: 0 }}
-              animate={{ width: "100%" }}
+              className="absolute inset-0 origin-left bg-bg-muted"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
               transition={{ duration: 3.2, ease: "linear" }}
             />
           )}

@@ -11,7 +11,13 @@ import { Button, Callout, Field, Input } from "@/components/ui";
 function safeNext(): string {
   if (typeof window === "undefined") return "/dashboard";
   const n = new URLSearchParams(window.location.search).get("next");
-  return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/login") ? n : "/dashboard";
+  return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/login") && !n.startsWith("/register") ? n : "/dashboard";
+}
+
+function withNext(path: string): string {
+  if (typeof window === "undefined") return path;
+  const n = new URLSearchParams(window.location.search).get("next");
+  return n ? `${path}?next=${encodeURIComponent(n)}` : path;
 }
 
 export default function LoginPage() {
@@ -21,6 +27,8 @@ export default function LoginPage() {
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [registerHref, setRegisterHref] = React.useState("/register");
+  React.useEffect(() => setRegisterHref(withNext("/register")), []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -47,7 +55,7 @@ export default function LoginPage() {
       <form onSubmit={submit} className="mt-8 space-y-4">
         {error && <Callout tone="err">{error}</Callout>}
         <Field label="Email" htmlFor="email">
-          <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input id="email" type="email" autoComplete="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field
           label={
@@ -75,7 +83,7 @@ export default function LoginPage() {
       </form>
       <p className="mt-6 text-center text-sm text-muted">
         New here?{" "}
-        <Link href="/register" className="font-medium text-fg underline-offset-4 hover:underline">
+        <Link href={registerHref} className="font-medium text-fg underline-offset-4 hover:underline">
           Create an agency workspace
         </Link>
       </p>
