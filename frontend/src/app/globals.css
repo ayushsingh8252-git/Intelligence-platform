@@ -1,0 +1,256 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #ffffff;
+  --bg-subtle: #f7f7f5;
+  --bg-muted: #efefec;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --border: #e7e7e3;
+  --border-strong: #d4d4cf;
+  --fg: #111110;
+  --fg-muted: #5c5c57;
+  --fg-subtle: #8b8b85;
+  --accent: #0f766e;
+  --accent-hover: #0d5f59;
+  --accent-fg: #ffffff;
+  --accent-soft: #e7f3f1;
+  --accent-soft-fg: #0b5c56;
+  --ring: #0f766e55;
+
+  --sev-critical: #b4232a;
+  --sev-critical-bg: #fdecec;
+  --sev-high: #c2410c;
+  --sev-high-bg: #fff1e8;
+  --sev-medium: #946200;
+  --sev-medium-bg: #fff7dc;
+  --sev-low: #1d5fbf;
+  --sev-low-bg: #eaf2fd;
+  --sev-info: #5c5c57;
+  --sev-info-bg: #f1f1ee;
+  --ok: #157f3b;
+  --ok-bg: #e8f6ec;
+  --warn: #946200;
+  --warn-bg: #fff7dc;
+  --err: #b4232a;
+  --err-bg: #fdecec;
+
+  /* categorical series, fixed order (validated reference palette, light) */
+  --c1: #257de0;
+  --c2: #f47230;
+  --c3: #00b894;
+  --c4: #f2a600;
+  --c5: #ee7fac;
+  --c6: #008a17;
+  --c7: #6a4ce2;
+  --c8: #ec4647;
+  --seq-1: #d7efec;
+  --seq-2: #9fd6cf;
+  --seq-3: #5fb7ad;
+  --seq-4: #2a968b;
+  --seq-5: #0f766e;
+  --grid: #ececea;
+  --shadow: 0 1px 2px rgb(16 16 15 / 0.04), 0 1px 1px rgb(16 16 15 / 0.03);
+  --shadow-lg: 0 12px 32px -12px rgb(16 16 15 / 0.18), 0 2px 6px rgb(16 16 15 / 0.05);
+}
+
+.dark {
+  --bg: #0b0b0c;
+  --bg-subtle: #111113;
+  --bg-muted: #1a1a1d;
+  --surface: #131315;
+  --surface-raised: #18181b;
+  --border: #25252a;
+  --border-strong: #34343a;
+  --fg: #ededec;
+  --fg-muted: #a3a3a0;
+  --fg-subtle: #74746f;
+  --accent: #14b8a6;
+  --accent-hover: #2dd4bf;
+  --accent-fg: #04201d;
+  --accent-soft: rgb(20 184 166 / 0.12);
+  --accent-soft-fg: #5eead4;
+  --ring: #14b8a666;
+
+  --sev-critical: #ff7b7b;
+  --sev-critical-bg: rgb(255 92 92 / 0.12);
+  --sev-high: #ff9a5c;
+  --sev-high-bg: rgb(255 140 70 / 0.12);
+  --sev-medium: #e9c15a;
+  --sev-medium-bg: rgb(233 193 90 / 0.12);
+  --sev-low: #7fb2ff;
+  --sev-low-bg: rgb(110 160 255 / 0.12);
+  --sev-info: #a3a3a0;
+  --sev-info-bg: rgb(255 255 255 / 0.06);
+  --ok: #4ade80;
+  --ok-bg: rgb(74 222 128 / 0.12);
+  --warn: #e9c15a;
+  --warn-bg: rgb(233 193 90 / 0.12);
+  --err: #ff7b7b;
+  --err-bg: rgb(255 92 92 / 0.12);
+
+  --c1: #338ced;
+  --c2: #e76624;
+  --c3: #00a888;
+  --c4: #d28e05;
+  --c5: #e24d8b;
+  --c6: #0aac23;
+  --c7: #9887ef;
+  --c8: #eb6263;
+  --seq-1: #0f2e2b;
+  --seq-2: #115049;
+  --seq-3: #0f766e;
+  --seq-4: #14a394;
+  --seq-5: #2dd4bf;
+  --grid: #222226;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-bg-muted: var(--bg-muted);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-fg: var(--accent-soft-fg);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-err: var(--err);
+  --color-err-bg: var(--err-bg);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.dot-grid {
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* React Flow theming */
+.react-flow__attribution {
+  display: none;
+}
+.react-flow__controls {
+  box-shadow: var(--shadow) !important;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.react-flow__controls-button {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--border) !important;
+  fill: var(--fg) !important;
+  color: var(--fg) !important;
+}
+.react-flow__edge-path {
+  stroke: var(--border-strong);
+}
+
+@keyframes flow-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.edge-active path.react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+  animation: flow-dash 0.8s linear infinite;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--ring);
+  }
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.pulse-ring {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-ring,
+  .edge-active path.react-flow__edge-path {
+    animation: none;
+  }
+}
+
+.leaflet-container {
+  background: var(--bg-subtle);
+  font-family: var(--font-sans);
+}
+
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--border-strong);
+  --xy-node-background-color: transparent;
+  --xy-node-border: none;
+  --xy-node-boxshadow-hover: none;
+  --xy-node-boxshadow-selected: none;
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--bg-muted);
+  --xy-controls-button-color: var(--fg);
+  --xy-controls-button-border-color: var(--border);
+  --xy-edge-label-background-color: var(--surface);
+  --xy-edge-label-color: var(--fg-muted);
+}
+.react-flow__node {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}

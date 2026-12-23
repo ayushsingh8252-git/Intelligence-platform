@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="{{ ws.language or 'en' }}">
+<head>
+<meta charset="utf-8">
+<title>{{ rep.title }}</title>
+{% include "base.css.html" %}
+<style>:root { --brand: {{ color }}; }</style>
+</head>
+<body>
+
+{# ============================ COVER ============================ #}
+<div class="cover">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    {% if logo %}<img src="{{ logo }}" style="height:11mm;max-width:60mm;object-fit:contain;">{% else %}<div style="font-weight:700;font-size:13pt;">{{ brand }}</div>{% endif %}
+    <div class="small muted">{{ rep.number }}</div>
+  </div>
+  <div>
+    <div class="rule"></div>
+    <div class="eyebrow" style="margin-top:6mm;">Growth Intelligence Report</div>
+    <h1>{{ inv.business_name }}</h1>
+    <div style="font-size:11pt;color:#374151;">Digital growth investigation · <a href="{{ inv.url }}">{{ inv.url }}</a></div>
+    <div class="small muted" style="margin-top:2mm;">{{ [inv.city, inv.country]|select|join(", ") }}{% if inv.industry %} · {{ inv.industry }}{% endif %}</div>
+    <div class="kpis" style="margin-top:12mm;">
+      <div class="kpi"><div class="v">{{ scores.overall if scores.overall is not none else "—" }}</div><div class="l">Internal index / 100</div></div>
+      <div class="kpi"><div class="v">{{ findings|length }}</div><div class="l">Findings</div></div>
+      <div class="kpi"><div class="v">{{ counts.critical + counts.high }}</div><div class="l">Critical + high</div></div>
+      <div class="kpi"><div class="v">{{ inv.pages_crawled }}</div><div class="l">Pages crawled</div></div>
+    </div>
+  </div>
+  <div class="small muted">
+    Prepared by <strong style="color:#111827">{{ brand }}</strong>{% if ws.website %} · {{ ws.website }}{% endif %}{% if ws.contact_email %} · {{ ws.contact_email }}{% endif %}{% if ws.contact_phone %} · {{ ws.contact_phone }}{% endif %}<br>
+    Investigation {{ inv.id[:8] }} · completed {{ inv.completed_at|date }} · report generated {{ generated|date }}
+  </div>
+</div>
+
+{# ============================ EXECUTIVE SUMMARY ============================ #}
+<div class="section">
+  <div class="eyebrow">01</div>
+  <h2>Executive summary</h2>
+  <p style="font-size:10.5pt;line-height:1.6;">{{ (summary.executive_summary | norefs) or "Summary unavailable." }}</p>
+  {% if summary.overall_assessment %}<div class="note">{{ summary.overall_assessment | norefs }}</div>{% endif %}
+
+  <h3>Overall assessment</h3>
+  <table>
+    <colgroup><col style="width:32%"><col style="width:14%"><col></colgroup>
+    <tr><th>Area</th><th>Index</th><th>Open issues</th></tr>
+    {% set area_names = {"technical":"Technical SEO & performance","onpage_content":"On-page & content","aeo":"AEO (answer engines)","geo":"GEO (generative engines)","local":"Local SEO & Maps","conversion":"Conversion"} %}
+    {% set area_cats = {"technical":["technical_seo","performance","security"],"onpage_content":["onpage_seo","content"],"aeo":["aeo"],"geo":["geo"],"local":["local_seo"],"conversion":["conversion"]} %}
+    {% for k, v in (scores.areas or {}).items() %}
+    <tr>
+      <td><strong>{{ area_names.get(k, k) }}</strong></td>
+      <td>{{ v }}<div class="bar"><i style="width:{{ v }}%"></i></div></td>
+      <td class="small">{% set n = issues|selectattr("category","in",area_cats.get(k,[]))|list %}{{ n|length }} issue(s){% if n %}: {{ n[:2]|map(attribute="title")|join("; ") }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="xs muted">Index methodology: {{ summary.methodology }}</p>
+
+  {% if summary.themes %}
+  <h3>Key themes</h3>
+  {% for t in summary.themes %}
+    <div class="avoid" style="margin-bottom:2mm;"><strong>{{ t.theme }}</strong> <span class="xs muted">— findings {% for fid in t.finding_ids %}{% if findex.get(fid) %}#{{ findex[fid] }} {% endif %}{% endfor %}</span></div>
+  {% endfor %}
+  {% endif %}
+
+  <h3>How to read this report</h3>
+  <table>
+    <colgroup><col style="width:28%"><col></colgroup>
+    <tr><td><span class="pill ev-verified_check">Verified check</span></td><td>Deterministic test on the live website (HTTP, HTML, robots.txt, sitemap, rendered browser). Reproducible.</td></tr>
+    <tr><td><span class="pill ev-provider_measurement">Provider measurement</span></td><td>Data returned by an external provider (e.g. Google PageSpeed Insights, search grounding) at investigation time.</td></tr>
+    <tr><td><span class="pill ev-ai_interpretation">AI interpretation</span></td><td>An AI specialist's judgement from the crawled evidence. Quotes were checked against page text; review before acting.</td></tr>
+  </table>
+</div>
+
+{# ============================ PRIORITY MATRIX ============================ #}
+<div class="section">
+  <div class="eyebrow">02</div>
+  <h2>Priority matrix</h2>
+  <p class="small muted">The 20 highest-priority findings. Priority combines severity, business weight, confidence and effort.</p>
+  <table>
+    <colgroup><col style="width:6%"><col style="width:41%"><col style="width:14%"><col style="width:11%"><col style="width:10%"><col style="width:9%"><col style="width:9%"></colgroup>
+    <tr><th>#</th><th>Finding</th><th>Area</th><th>Severity</th><th>Effort</th><th>Priority</th><th>Basis</th></tr>
+    {% for f in findings[:20] %}
+    <tr>
+      <td class="muted">{{ findex[f.id] }}</td>
+      <td><strong>{{ f.title }}</strong>{% if f.kind == "opportunity" %} <span class="xs muted">(opportunity)</span>{% endif %}</td>
+      <td class="small">{{ f.category|cat }}</td>
+      <td><span class="pill sev-{{ f.severity }}">{{ f.severity }}</span></td>
+      <td class="small">{{ f.effort }}</td>
+      <td><strong>{{ f.priority_score|round|int }}</strong></td>
+      <td><span class="pill ev-{{ f.evidence_type }}" style="font-size:6pt;">{{ (f.evidence_type|ev).split(" ")[0] }}</span></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+{# ============================ CATEGORY SECTIONS ============================ #}
+{% set sections = [
+  ("technical_seo", "Technical SEO", ["technical_seo","performance","security"]),
+  ("onpage_seo", "On-page SEO & content", ["onpage_seo","content"]),
+  ("aeo", "AEO — answer engine optimisation", ["aeo"]),
+  ("geo", "GEO — generative engine readiness", ["geo"]),
+  ("local_seo", "Local SEO & Maps", ["local_seo"]),
+  ("conversion", "Conversion analysis", ["conversion"]),
+] %}
+{% for key, title, cats in sections %}
+<div class="section">
+  <div class="eyebrow">{{ "%02d"|format(loop.index + 2) }}</div>
+  <h2>{{ title }}</h2>
+
+  {% if key == "technical_seo" %}
+    {% set t = outputs.get("technical", {}) %}
+    <div class="kpis">
+      <div class="kpi"><div class="v">{{ t.pages_checked or 0 }}</div><div class="l">HTML pages checked</div></div>
+      <div class="kpi"><div class="v">{{ t.sitemap_url_count or 0 }}</div><div class="l">Sitemap URLs</div></div>
+      <div class="kpi"><div class="v">{% if t.pagespeed %}{{ t.pagespeed.performance_score }}{% else %}—{% endif %}</div><div class="l">PSI mobile score</div></div>
+      <div class="kpi"><div class="v">{{ (t.schema_types_sitewide or [])|length }}</div><div class="l">Schema types</div></div>
+    </div>
+    {% if not t.pagespeed %}<div class="note small">Google PageSpeed Insights was unavailable during this investigation ({{ availability.get("pagespeed", {}).get("detail", "not run") }}). Core Web Vitals field data is therefore not reported.</div>{% endif %}
+  {% elif key == "onpage_seo" %}
+    {% set c = outputs.get("content", {}) %}
+    {% if c.services %}
+    <h3>Service coverage</h3>
+    <table><colgroup><col style="width:40%"><col></colgroup>
+      <tr><th>Service</th><th>Dedicated page</th></tr>
+      {% for s in c.services[:14] %}<tr><td>{{ s.service }}</td><td>{% if s.url %}<a href="{{ s.url }}">{{ s.url }}</a>{% else %}<span class="muted">None found in crawled pages</span>{% endif %}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+    {% if c.keyword_opportunities %}
+    <h3>Keyword opportunities <span class="xs muted">(AI-suggested — not measured search demand)</span></h3>
+    <table><colgroup><col style="width:34%"><col style="width:14%"><col></colgroup>
+      <tr><th>Phrase</th><th>Intent</th><th>Rationale</th></tr>
+      {% for k in c.keyword_opportunities[:10] %}<tr><td>{{ k.phrase }}</td><td class="small">{{ k.intent }}</td><td class="small">{{ k.reason }}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+  {% elif key == "aeo" %}
+    {% set a = outputs.get("aeo", {}) %}
+    {% if a.missing_questions %}<h3>Customer questions not clearly answered</h3><ul>{% for q in a.missing_questions[:10] %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+    {% if a.suggested_faqs %}<h3>Suggested FAQs <span class="xs muted">(drafted from on-site facts; review before publishing)</span></h3>
+      {% for q in a.suggested_faqs[:6] %}<div class="card avoid"><strong>{{ q.question }}</strong><p class="small" style="margin:1mm 0 0;">{{ q.draft_answer }}</p><div class="xs muted">Target page: {{ q.target_url }}</div></div>{% endfor %}
+    {% endif %}
+    <p class="xs muted">Adding FAQ content or schema does not guarantee rankings or inclusion in answer engines.</p>
+  {% elif key == "geo" %}
+    {% set g = outputs.get("geo", {}) %}
+    {% if g.entity_summary %}<div class="note"><strong>How the site describes the business:</strong> {{ g.entity_summary }}</div>{% endif %}
+    <div class="grid2">
+      <div><h4>AI crawler access (robots.txt)</h4>
+        <table><colgroup><col style="width:60%"><col></colgroup>{% for b, v in (g.ai_crawlers or {}).items() %}<tr><td class="small">{{ b }}</td><td class="small">{% if v == "allowed" %}<span class="check">Allowed</span>{% else %}Blocked{% endif %}</td></tr>{% endfor %}</table>
+      </div>
+      <div><h4>Third-party sources found (grounded search)</h4>
+        {% if g.third_party_sources %}<ul class="small">{% for src in g.third_party_sources[:10] %}<li><a href="{{ src.url }}">{{ src.domain or src.title }}</a></li>{% endfor %}</ul>
+        <p class="xs muted">Single grounded query at investigation time; not exhaustive.</p>
+        {% else %}<p class="small muted">{{ availability.get("grounded_search", {}).get("detail", "Not measured.") }}</p>{% endif %}
+      </div>
+    </div>
+    <p class="xs muted">{{ g.limitation }}</p>
+  {% elif key == "local_seo" %}
+    {% set l = outputs.get("local", {}) %}
+    <table><colgroup><col style="width:34%"><col></colgroup>
+      <tr><td>LocalBusiness markup</td><td>{% if l.local_business_markup %}<span class="check">Present</span>{% else %}Not found{% endif %}</td></tr>
+      <tr><td>Addresses in structured data</td><td class="small">{{ (l.schema_addresses or ["None found"])|join(" · ") }}</td></tr>
+      <tr><td>Phone numbers (tel: links)</td><td class="small mono">{{ (l.phones or {}).keys()|list|join(", ") or "None" }}</td></tr>
+      <tr><td>Map embed / Maps link</td><td class="small">{{ "Yes" if (l.maps_embed_pages or l.maps_links) else "Not found" }}</td></tr>
+      <tr><td>Geocoded location</td><td class="small">{% if l.location %}{{ l.location.display_name }} <span class="muted">({{ l.location.source }}, {{ l.location.precision }} precision)</span>{% else %}—{% endif %}</td></tr>
+    </table>
+    <div class="note small"><strong>Not connected:</strong> Google Business Profile (owner authorisation required) and Google Places (API key required). Ratings, review counts, profile completeness and Maps rankings are therefore <strong>not reported</strong>.</div>
+  {% elif key == "conversion" %}
+    {% set cv = outputs.get("conversion", {}) %}
+    <div class="grid2">
+      <div>
+        <table><colgroup><col style="width:52%"><col></colgroup>
+          <tr><td>CTAs above the fold</td><td class="small">{{ (cv.ctas_above_fold or [])|join(", ") or "None detected" }}</td></tr>
+          <tr><td>Enquiry forms</td><td>{{ cv.forms }}</td></tr>
+          <tr><td>WhatsApp</td><td>{{ "Yes" if cv.whatsapp else "No" }}</td></tr>
+          <tr><td>Live chat</td><td>{{ (cv.chat_widgets or [])|join(", ") or "None" }}</td></tr>
+          <tr><td>Booking tool</td><td>{{ (cv.booking_tools or [])|join(", ") or "None" }}</td></tr>
+          <tr><td>Headline clarity (AI)</td><td>{{ cv.headline_clarity or "—" }}</td></tr>
+        </table>
+      </div>
+      <div>{% if home_shot %}<img class="shot" src="{{ home_shot }}"><div class="xs muted">Homepage, first viewport (investigation browser)</div>{% endif %}</div>
+    </div>
+    <p class="xs muted">{{ cv.note }}</p>
+  {% endif %}
+
+  {% set items = findings|selectattr("category","in",cats)|list %}
+  <h3>Findings ({{ items|length }})</h3>
+  {% for f in items %}
+  <div class="card avoid">
+    <div style="display:flex;justify-content:space-between;gap:3mm;">
+      <div><span class="muted small">#{{ findex[f.id] }}</span> <strong>{{ f.title }}</strong></div>
+      <div style="white-space:nowrap;"><span class="pill sev-{{ f.severity }}">{{ f.severity }}</span> <span class="pill ev-{{ f.evidence_type }}">{{ f.evidence_type|ev }}</span></div>
+    </div>
+    {% if f.description %}<p class="small" style="margin:1.5mm 0;">{{ f.description }}</p>{% endif %}
+    <table style="margin:1mm 0 0;"><colgroup><col style="width:22%"><col></colgroup>
+      {% if f.affected_url %}<tr><td class="xs muted">Affected</td><td class="small"><a href="{{ f.affected_url }}">{{ f.affected_url }}</a>{% if f.affected_urls|length > 1 %} <span class="muted">+{{ f.affected_urls|length - 1 }} more</span>{% endif %}</td></tr>{% endif %}
+      <tr><td class="xs muted">Evidence</td><td class="small">{{ f.evidence.description }}{% if f.evidence.snippet %}<br><span class="mono">“{{ f.evidence.snippet }}”</span>{% endif %}</td></tr>
+      {% if f.business_impact %}<tr><td class="xs muted">Impact</td><td class="small">{{ f.business_impact }}</td></tr>{% endif %}
+      <tr><td class="xs muted">Action</td><td class="small"><strong>{{ f.recommended_action }}</strong> <span class="muted">· effort {{ f.effort }} · confidence {{ (f.confidence * 100)|round|int }}%</span></td></tr>
+    </table>
+  </div>
+  {% else %}
+  <p class="small muted">No findings in this area.</p>
+  {% endfor %}
+</div>
+{% endfor %}
+
+{# ============================ AI VISIBILITY ============================ #}
+<div class="section">
+  <div class="eyebrow">09</div>
+  <h2>AI search visibility</h2>
+  {% if vis %}
+    {% set res = vis.results|selectattr("status","equalto","ok")|list %}
+    {% set hits = res|selectattr("brand_mentioned")|list %}
+    <div class="kpis">
+      <div class="kpi"><div class="v">{{ hits|length }} / {{ res|length }}</div><div class="l">Responses mentioning the brand</div></div>
+      <div class="kpi"><div class="v">{{ (vis.results|map(attribute="prompt_text")|unique|list)|length }}</div><div class="l">Prompts</div></div>
+      <div class="kpi"><div class="v">{{ (res|map(attribute="model")|unique|list)|length }}</div><div class="l">Models queried</div></div>
+    </div>
+    <table><colgroup><col style="width:44%"><col style="width:22%"><col style="width:12%"><col></colgroup>
+      <tr><th>Prompt</th><th>Model</th><th>Brand</th><th>Competitors mentioned</th></tr>
+      {% for r in res[:24] %}<tr><td class="small">{{ r.prompt_text }}</td><td class="xs">{{ r.model }}</td><td>{% if r.brand_mentioned %}<span class="check">Yes{% if r.brand_position %} (#{{ r.brand_position }}){% endif %}</span>{% else %}<span class="cross">No</span>{% endif %}</td><td class="small">{{ (r.competitor_mentions or [])|map(attribute="name")|join(", ") or "—" }}</td></tr>{% endfor %}
+    </table>
+    <p class="xs muted">Measured {{ vis.run.completed_at|date }} via the listed APIs. AI responses vary between runs, models and users; results are a point-in-time sample, not rankings.</p>
+  {% else %}
+    <div class="note">AI visibility has not been measured for this client yet. Run the AI Visibility module to query supported models with approved prompts; results will appear in subsequent reports. No AI visibility figures are estimated in this report.</div>
+  {% endif %}
+</div>
+
+{# ============================ COMPETITORS ============================ #}
+<div class="section">
+  <div class="eyebrow">10</div>
+  <h2>Competitor analysis</h2>
+  {% set co = outputs.get("competitor", {}) %}
+  {% if co.positioning_summary %}<div class="note">{{ co.positioning_summary }}</div>{% endif %}
+  {% if competitors %}
+  {% set tp = co.target_profile or {} %}
+  <table>
+    <colgroup><col style="width:22%">{% for c in competitors[:5] %}<col>{% endfor %}<col></colgroup>
+    <tr><th>Signal</th><th>{{ inv.business_name }}</th>{% for c in competitors[:5] %}<th>{{ c.name[:24] }}</th>{% endfor %}</tr>
+    {% for key, label in [("sitemap_urls","Sitemap URLs"),("avg_words","Avg words / page (sampled)"),("has_faq","FAQ content"),("case_studies","Case studies"),("testimonials","Testimonials"),("has_localbusiness_schema","LocalBusiness markup"),("whatsapp","WhatsApp"),("has_blog","Blog")] %}
+    <tr><td class="small">{{ label }}</td>
+      {% for prof in [tp] + (competitors[:5]|map(attribute="profile")|list) %}
+      <td class="small">{% set v = prof.get(key) %}{% if v is sameas true %}<span class="check">✓</span>{% elif v is sameas false or v is none %}<span class="cross">—</span>{% else %}{{ v }}{% endif %}</td>
+      {% endfor %}</tr>
+    {% endfor %}
+  </table>
+  {% for c in competitors %}
+  <div class="card avoid">
+    <strong>{{ c.name }}</strong> · <a href="{{ c.website }}">{{ c.website }}</a> <span class="pill sev-info">{{ "User supplied" if c.source == "user_supplied" else "Grounded search" }}</span>
+    <p class="xs muted" style="margin:1mm 0;">{{ c.reason }}</p>
+    <div class="grid2 small">
+      <div><h4>Strengths</h4><ul>{% for x in c.strengths[:4] %}<li>{{ x }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul></div>
+      <div><h4>Gaps</h4><ul>{% for x in c.gaps[:4] %}<li>{{ x }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul></div>
+      <div><h4>Opportunities for {{ inv.business_name }}</h4><ul>{% for x in c.opportunities[:4] %}<li>{{ x }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul></div>
+    </div>
+  </div>
+  {% endfor %}
+  <p class="xs muted">Compared only on publicly observable signals from crawling each site. No ranking, traffic or revenue claims are made.</p>
+  {% else %}<p class="muted">No competitors were analysed.</p>{% endif %}
+</div>
+
+{# ============================ AUTOMATION ============================ #}
+<div class="section">
+  <div class="eyebrow">11</div>
+  <h2>AI automation opportunities</h2>
+  {% for o in (outputs.get("automation", {}).opportunities or []) %}
+  <div class="card avoid">
+    <strong>{{ o.title }}</strong> <span class="pill sev-low">{{ o.complexity }} complexity</span>
+    <table style="margin:1.5mm 0 0;"><colgroup><col style="width:22%"><col></colgroup>
+      <tr><td class="xs muted">Problem</td><td class="small">{{ o.business_problem }}</td></tr>
+      <tr><td class="xs muted">Observed signal</td><td class="small">{{ o.observed_signal }}</td></tr>
+      <tr><td class="xs muted">Solution</td><td class="small">{{ o.proposed_solution }}</td></tr>
+      <tr><td class="xs muted">Integrations</td><td class="small">{{ o.required_integrations|join(", ") }}</td></tr>
+      <tr><td class="xs muted">Scope</td><td class="small">{{ o.development_scope|join(" · ") }}</td></tr>
+      <tr><td class="xs muted">Benefit</td><td class="small">{{ o.potential_benefit }}</td></tr>
+      <tr><td class="xs muted">Indicative price</td><td class="small">{% if o.catalogue_service %}{{ o.catalogue_service.base_price|money(ws.currency) }} ({{ o.catalogue_service.pricing_model }}) — proposed pricing, editable{% else %}To be scoped{% endif %}</td></tr>
+    </table>
+  </div>
+  {% else %}<p class="muted">No automation opportunities were identified.</p>{% endfor %}
+</div>
+
+{# ============================ ROADMAP ============================ #}
+<div class="section">
+  <div class="eyebrow">12</div>
+  <h2>30 / 60 / 90-day roadmap</h2>
+  {% for ph in ["immediate","short","medium","long"] %}
+    {% if phases.get(ph) %}
+    <h3>{{ ph|phase }}</h3>
+    <table><colgroup><col style="width:30%"><col style="width:34%"><col style="width:10%"><col style="width:12%"><col></colgroup>
+      <tr><th>Objective</th><th>Work</th><th>Priority</th><th>Owner</th><th>Findings</th></tr>
+      {% for it in phases[ph] %}<tr class="avoid"><td><strong>{{ it.objective }}</strong><div class="xs muted">{{ it.expected_outcome }}</div></td><td class="small">{{ it.work }}</td><td class="small">{{ it.priority }}</td><td class="small">{{ it.owner }}</td><td class="xs">{% for fid in it.finding_ids %}{% if findex.get(fid) %}#{{ findex[fid] }} {% endif %}{% endfor %}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+  {% endfor %}
+</div>
+
+{# ============================ SERVICES ============================ #}
+<div class="section">
+  <div class="eyebrow">13</div>
+  <h2>Recommended services</h2>
+  {% if summary.commercial_opportunities %}
+  <table><colgroup><col style="width:28%"><col><col style="width:18%"></colgroup>
+    <tr><th>Service</th><th>Why</th><th>Related findings</th></tr>
+    {% for c in summary.commercial_opportunities %}<tr><td><strong>{{ c.service_category }}</strong></td><td class="small">{{ c.rationale }}</td><td class="xs">{% for fid in c.finding_ids %}{% if findex.get(fid) %}#{{ findex[fid] }} {% endif %}{% endfor %}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">See the roadmap for recommended work.</p>{% endif %}
+  <div class="note">Scope and pricing are confirmed in a separate proposal from {{ brand }}.</div>
+  {% if ws.contact_email or ws.contact_phone %}<p class="small"><strong>Next step:</strong> contact {{ brand }}{% if ws.contact_email %} at {{ ws.contact_email }}{% endif %}{% if ws.contact_phone %} or {{ ws.contact_phone }}{% endif %} to review these findings.</p>{% endif %}
+</div>
+
+{# ============================ APPENDIX ============================ #}
+<div class="section">
+  <div class="eyebrow">Appendix</div>
+  <h2>Evidence appendix &amp; methodology</h2>
+  <h3>Data sources and availability</h3>
+  <table><colgroup><col style="width:28%"><col style="width:16%"><col></colgroup>
+    <tr><th>Source</th><th>Status</th><th>Detail</th></tr>
+    {% for k, v in availability.items() %}<tr><td class="small">{{ k.replace("_"," ")|capitalize }}</td><td class="small">{{ v.status.replace("_"," ") }}</td><td class="small">{{ v.detail }}</td></tr>{% endfor %}
+    <tr><td class="small">Analytics / Search Console</td><td class="small">not connected</td><td class="small">Traffic, rankings, indexing and conversion rates are not reported.</td></tr>
+  </table>
+  <p class="small">Agents: Orchestrator, Site Crawler &amp; Browser, Technical SEO, On-page &amp; Content, AEO, GEO, Local SEO, Competitor Intelligence, Conversion, AI Automation, Growth Strategist. AI models used: {{ (inv.cost.models or [])|join(", ") or "none" }}. AI interpretations were validated against crawled page text where possible.</p>
+  <h3>All findings</h3>
+  <table><colgroup><col style="width:5%"><col style="width:33%"><col style="width:15%"><col style="width:9%"><col></colgroup>
+    <tr><th>#</th><th>Finding</th><th>Basis</th><th>Conf.</th><th>Source</th></tr>
+    {% for f in findings %}<tr><td class="xs muted">{{ findex[f.id] }}</td><td class="small">{{ f.title }}</td><td class="xs">{{ f.evidence_type|ev }}{% if f.validated %} ✓{% endif %}</td><td class="xs">{{ (f.confidence*100)|round|int }}%</td><td class="xs">{% if f.affected_url %}<a href="{{ f.affected_url }}">{{ f.affected_url }}</a>{% endif %}{% if f.validation_note %}<div class="muted">{{ f.validation_note }}</div>{% endif %}</td></tr>{% endfor %}
+  </table>
+</div>
+</body>
+</html>

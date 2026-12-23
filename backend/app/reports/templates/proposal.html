@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="{{ ws.language or 'en' }}">
+<head>
+<meta charset="utf-8">
+<title>Proposal {{ p.number }}</title>
+{% include "base.css.html" %}
+<style>:root { --brand: {{ color }}; } .total td { font-weight: 650; font-size: 10pt; border-top: 1px solid #111827; }</style>
+</head>
+<body>
+<div class="cover">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    {% if logo %}<img src="{{ logo }}" style="height:11mm;max-width:60mm;object-fit:contain;">{% else %}<div style="font-weight:700;font-size:13pt;">{{ brand }}</div>{% endif %}
+    <div class="small muted">Proposal {{ p.number }}</div>
+  </div>
+  <div>
+    <div class="rule"></div>
+    <div class="eyebrow" style="margin-top:6mm;">Commercial proposal</div>
+    <h1>{{ p.title }}</h1>
+    <div style="font-size:11pt;color:#374151;">Prepared for {{ (client.name if client else p.client_info.get("name")) or "Client" }}</div>
+    <div class="kpis" style="margin-top:12mm;">
+      <div class="kpi"><div class="v">{{ totals.total|money(p.currency) }}</div><div class="l">Total incl. {{ p.tax_label }}</div></div>
+      <div class="kpi"><div class="v">{{ items|length }}</div><div class="l">Services</div></div>
+      <div class="kpi"><div class="v">{{ p.valid_until|date }}</div><div class="l">Valid until</div></div>
+    </div>
+  </div>
+  <div class="small muted">
+    {{ brand }}{% if ws.address %} · {{ ws.address }}{% endif %}<br>{% if ws.contact_email %}{{ ws.contact_email }}{% endif %}{% if ws.contact_phone %} · {{ ws.contact_phone }}{% endif %}{% if ws.website %} · {{ ws.website }}{% endif %}<br>
+    Issued {{ (p.sent_at or generated)|date }}
+  </div>
+</div>
+
+<div class="section">
+  <div class="eyebrow">01</div><h2>Client information</h2>
+  <table><colgroup><col style="width:30%"><col></colgroup>
+    {% set ci = p.client_info or {} %}
+    <tr><td class="muted small">Business</td><td>{{ (client.name if client else ci.get("name")) or "—" }}</td></tr>
+    <tr><td class="muted small">Website</td><td>{{ (client.website if client else ci.get("website")) or "—" }}</td></tr>
+    <tr><td class="muted small">Location</td><td>{{ ([client.city, client.country]|select|join(", ") if client else ci.get("location")) or "—" }}</td></tr>
+    <tr><td class="muted small">Contact</td><td>{{ (client.contact_name if client else ci.get("contact")) or "—" }}{% if client and client.contact_email %} · {{ client.contact_email }}{% endif %}</td></tr>
+  </table>
+
+  <div class="eyebrow" style="margin-top:6mm;">02</div><h2>Business overview</h2>
+  <p>{{ p.overview or "—" }}</p>
+
+  <div class="eyebrow" style="margin-top:6mm;">03</div><h2>Investigation summary</h2>
+  <p>{{ p.investigation_summary or "—" }}</p>
+  {% if inv %}<p class="xs muted">Based on investigation {{ inv.id[:8] }} of {{ inv.url }} completed {{ inv.completed_at|date }}. The full evidence-backed report is available separately.</p>{% endif %}
+</div>
+
+<div class="section">
+  <div class="eyebrow">04</div><h2>Main problems identified</h2>
+  <ul>{% for x in p.problems %}<li>{{ x }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul>
+  <div class="eyebrow" style="margin-top:6mm;">05</div><h2>Growth opportunities</h2>
+  <ul>{% for x in p.opportunities %}<li>{{ x }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul>
+</div>
+
+<div class="section">
+  <div class="eyebrow">06 · 07 · 10</div><h2>Recommended services, scope &amp; deliverables</h2>
+  {% for it in items %}
+  <div class="card avoid">
+    <div style="display:flex;justify-content:space-between;"><strong>{{ loop.index }}. {{ it.name }}</strong><strong>{{ (it.unit_price * it.quantity)|money(p.currency) }}{% if it.pricing_model == "monthly" %}<span class="small muted"> / month</span>{% endif %}</strong></div>
+    {% if it.description %}<p class="small" style="margin:1mm 0;">{{ it.description }}</p>{% endif %}
+    {% if it.rationale %}<p class="xs muted">Why: {{ it.rationale }}</p>{% endif %}
+    {% if it.scope %}<h4>Scope</h4><p class="small">{{ it.scope }}</p>{% endif %}
+    {% if it.deliverables %}<h4>Deliverables</h4><ul class="small">{% for d in it.deliverables %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}
+    <div class="xs muted">{% if it.delivery_time %}Delivery: {{ it.delivery_time }}{% endif %}{% if it.quantity != 1 %} · Qty {{ it.quantity }} × {{ it.unit_price|money(p.currency) }}{% endif %}{% if it.maintenance_fee %} · Optional maintenance {{ it.maintenance_fee|money(p.currency) }}/month{% endif %}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="section">
+  <div class="eyebrow">08</div><h2>Timeline</h2>
+  <table><colgroup><col style="width:28%"><col></colgroup>
+    <tr><th>Phase</th><th>Activities</th></tr>
+    {% for t in p.timeline %}<tr><td><strong>{{ t.get("phase") }}</strong><div class="xs muted">{{ t.get("duration","") }}</div></td><td class="small">{{ t.get("activities") }}</td></tr>{% else %}<tr><td colspan="2" class="muted">To be agreed.</td></tr>{% endfor %}
+  </table>
+
+  <div class="eyebrow" style="margin-top:6mm;">09</div><h2>Pricing</h2>
+  <table><colgroup><col><col style="width:22%"><col style="width:22%"></colgroup>
+    <tr><th>Item</th><th>Model</th><th style="text-align:right">Amount</th></tr>
+    {% for it in items %}<tr><td>{{ it.name }}</td><td class="small">{{ it.pricing_model.replace("_"," ") }}</td><td style="text-align:right">{{ (it.unit_price * it.quantity)|money(p.currency) }}</td></tr>{% endfor %}
+    <tr><td colspan="2" style="text-align:right" class="small">Subtotal</td><td style="text-align:right">{{ totals.subtotal|money(p.currency) }}</td></tr>
+    {% if totals.discount %}<tr><td colspan="2" style="text-align:right" class="small">Discount ({{ p.discount_pct }}%)</td><td style="text-align:right">− {{ totals.discount|money(p.currency) }}</td></tr>{% endif %}
+    <tr><td colspan="2" style="text-align:right" class="small">{{ p.tax_label }} ({{ p.tax_rate }}%)</td><td style="text-align:right">{{ totals.tax|money(p.currency) }}</td></tr>
+    <tr class="total"><td colspan="2" style="text-align:right">Total</td><td style="text-align:right">{{ totals.total|money(p.currency) }}</td></tr>
+  </table>
+  {% if totals.monthly %}<p class="xs muted">Includes recurring items of {{ totals.monthly_after_discount|money(p.currency) }} per month (first month shown in the total).</p>{% endif %}
+  {% if totals.maintenance %}<p class="xs muted">Optional maintenance available: {{ totals.maintenance|money(p.currency) }} per month, not included above.</p>{% endif %}
+
+  <div class="eyebrow" style="margin-top:6mm;">11</div><h2>Payment milestones</h2>
+  <table><colgroup><col><col style="width:16%"><col style="width:24%"></colgroup>
+    <tr><th>Milestone</th><th>Share</th><th style="text-align:right">Amount</th></tr>
+    {% for m in p.milestones %}<tr><td>{{ m.get("name") }}{% if m.get("due") %}<div class="xs muted">{{ m.get("due") }}</div>{% endif %}</td><td>{{ m.get("percent") }}%</td><td style="text-align:right">{{ (totals.total * (m.get("percent") or 0) / 100)|money(p.currency) }}</td></tr>{% else %}<tr><td colspan="3" class="muted">To be agreed.</td></tr>{% endfor %}
+  </table>
+</div>
+
+<div class="section">
+  <div class="eyebrow">12</div><h2>Next steps</h2>
+  <p>{{ p.next_steps or "Reply to accept this proposal and we will schedule the kickoff." }}</p>
+  {% if p.terms %}<h3>Terms &amp; conditions</h3><div class="small" style="white-space:pre-wrap;">{{ p.terms }}</div>{% endif %}
+  <div class="note small">This proposal is valid until {{ p.valid_until|date }}. Prices in {{ p.currency }}. Results from SEO, AEO, GEO and marketing work depend on many external factors; no specific rankings, traffic or revenue outcomes are guaranteed.</div>
+  <div class="grid2" style="margin-top:16mm;">
+    <div style="border-top:1px solid #9ca3af;padding-top:2mm;" class="small">For {{ brand }}</div>
+    <div style="border-top:1px solid #9ca3af;padding-top:2mm;" class="small">Accepted by (client)</div>
+  </div>
+</div>
+</body>
+</html>
