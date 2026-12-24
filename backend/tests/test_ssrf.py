@@ -22,6 +22,7 @@ def test_rejects_bad_scheme_port_credentials(url):
     "localhost", "LOCALHOST.", "foo.localhost", "printer.local", "metadata.google.internal", "169.254.169.254",
     "127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.1.1", "100.64.0.1", "0.0.0.0", "::1", "[::1]",
     "::ffff:127.0.0.1", "fd00::1", "fe80::1", "2130706433", "0x7f000001", "intranet", "host.docker.internal",
+    "64:ff9b::7f00:1", "[64:ff9b::a9fe:a9fe]", "64:ff9b::10.0.0.5",  # NAT64-wrapped loopback, metadata, private
 ])
 def test_blocks_private_and_special_hosts(host):
     with pytest.raises(UnsafeURLError):
@@ -33,6 +34,39 @@ def test_public_ip_classification():
     assert ip_is_public("2606:4700:4700::1111")
     for ip in ("127.0.0.1", "10.1.2.3", "169.254.169.254", "::1", "::ffff:10.0.0.1", "198.18.0.1"):
         assert not ip_is_public(ip), ip
+
+
+def test_nat64_addresses_are_judged_by_the_ipv4_they_reach():
+    # DNS64 networks answer 64:ff9b::<IPv4> for ordinary public sites: those must be allowed...
+    assert ip_is_public("64:ff9b::6814:1508")  # 104.20.21.8
+    assert ip_is_public("64:ff9b::93.184.216.34")
+    # ...but wrapping a non-public IPv4 in the prefix must not get past the check
+    for ip in ("64:ff9b::7f00:1", "64:ff9b::10.0.0.1", "64:ff9b::169.254.169.254", "64:ff9b::192.168.1.1",
+               "64:ff9b::100.64.0.1", "64:ff9b::198.18.0.1", "64:ff9b::"):
+        assert not ip_is_public(ip), ip
+    # the local-use prefix (RFC 8215) is not translated: it stays blocked
+    assert not ip_is_public("64:ff9b:1::93.184.216.34")
+
+
+def _fake_dns(monkeypatch, *ips: str) -> None:
+    import asyncio
+    import socket
+
+    async def fake_getaddrinfo(host, port, **kw):
+        return [(socket.AF_INET6 if ":" in ip else socket.AF_INET, 1, 6, "", (ip, port)) for ip in ips]
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", fake_getaddrinfo)
+
+
+async def test_dns64_answers_for_a_public_site_are_accepted(monkeypatch):
+    _fake_dns(monkeypatch, "104.20.21.8", "64:ff9b::6814:1508")
+    assert await safe_http.validate_url("https://example.net/") == "https://example.net/"
+
+
+async def test_dns64_answer_wrapping_a_private_address_is_rejected(monkeypatch):
+    _fake_dns(monkeypatch, "93.184.216.34", "64:ff9b::a00:5")  # 10.0.0.5 behind the NAT64 prefix
+    with pytest.raises(UnsafeURLError, match="non-public"):
+        await safe_http.validate_url("https://rebind.example.com/")
 
 
 def test_normalises_and_defaults_https():

@@ -28,6 +28,9 @@ BLOCKED_HOSTNAMES = {
     "169.254.169.254", "host.docker.internal", "gateway.docker.internal",
 }
 BLOCKED_SUFFIXES = (".localhost", ".local", ".internal", ".intranet", ".lan", ".home.arpa", ".corp")
+# RFC 6052 well-known NAT64 prefix. DNS64 resolvers (IPv6-only and many mobile networks) answer with
+# 64:ff9b::<IPv4> for ordinary sites; the address reaches exactly the IPv4 host in its last 32 bits.
+NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
 
 
 class UnsafeURLError(ValueError):
@@ -40,8 +43,14 @@ class FetchError(Exception):
 
 def ip_is_public(ip: str) -> bool:
     addr = ipaddress.ip_address(ip)
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
-        addr = addr.ipv4_mapped
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped:
+            addr = addr.ipv4_mapped
+        elif addr in NAT64_WELL_KNOWN:
+            # Judge a NAT64 address by the IPv4 host it reaches: public sites behind DNS64 pass, while
+            # 64:ff9b::127.0.0.1-style wrappers of private targets are refused like the bare IPv4 would be.
+            # (The local-use prefix 64:ff9b:1::/48 is not translated and stays blocked as reserved.)
+            addr = ipaddress.IPv4Address(int(addr) & 0xFFFF_FFFF)
     if (
         addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
         or addr.is_reserved or addr.is_unspecified
@@ -52,7 +61,7 @@ def ip_is_public(ip: str) -> bool:
         for net in ("100.64.0.0/10", "198.18.0.0/15", "192.88.99.0/24", "0.0.0.0/8"):
             if addr in ipaddress.ip_network(net):
                 return False
-    elif addr in ipaddress.ip_network("fc00::/7") or addr in ipaddress.ip_network("64:ff9b::/96"):
+    elif addr in ipaddress.ip_network("fc00::/7"):
         return False
     return addr.is_global
 
