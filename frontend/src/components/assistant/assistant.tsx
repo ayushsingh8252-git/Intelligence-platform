@@ -3,34 +3,32 @@
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, CircleAlert, Ear, EarOff, Loader2, Mic, MicOff, Send, Square, X } from "lucide-react";
+import { Check, CircleAlert, Ear, EarOff, Loader2, Mic, MicOff, Send, X } from "lucide-react";
 import { ApiError, errorMessage } from "@/lib/api";
-import { MAX_COMMAND, RESOLVED_LABEL, sendCommand, type AssistantReply } from "@/lib/assistant";
+import { DISMISS, MAX_COMMAND, RESOLVED_LABEL, sendCommand, type AssistantReply } from "@/lib/assistant";
 import { cn } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import type { StreamState } from "@/lib/stream";
 import { LiveFeed } from "./live-feed";
 import { Orb, type OrbMode } from "./orb";
 import { useVoice } from "./use-voice";
+import { VoiceOverlay, type VoiceResult, type VoiceStep } from "./voice-overlay";
 
-interface Step {
-  label: string;
-  state: "pending" | "done" | "error";
-}
 interface Msg {
   id: number;
   role: "user" | "assistant";
   text: string;
   via?: "voice" | "text";
   error?: boolean;
-  steps?: Step[];
+  steps?: VoiceStep[];
 }
+
+/** closed: just the floating orb · voice: full-screen Siri-style listening · panel: typing, history and live feed */
+type View = "closed" | "voice" | "panel";
 
 const SHORTCUT_LABEL = "Alt+A";
 // the framework's dev-mode indicator sits in the bottom-right corner; keep clear of it during development
 const DEV_OFFSET = process.env.NODE_ENV === "development" ? 72 : 20;
-const FOLLOW_UP = /^which (company or )?website\??$/i;
-const COMMAND_VERB = /^(research|audit|analy[sz]e|investigate|check|scan|review|look|open|show|status|what|how|do|run|start)\b/i;
 
 let msgId = 0;
 
@@ -53,152 +51,190 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const reduce = useReducedMotion();
-  const [open, setOpen] = React.useState(false);
+  const [view, setView] = React.useState<View>("closed");
   const [msgs, setMsgs] = React.useState<Msg[]>([]);
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null); // voice/mic problems, shown above the composer
+  const [pending, setPending] = React.useState<string | null>(null); // the command being worked on
+  const [result, setResult] = React.useState<VoiceResult | null>(null); // the last answer, for the voice screen
+  const [error, setError] = React.useState<string | null>(null); // voice/mic problems
   const [failed, setFailed] = React.useState(false); // the last command failed: tint the orb briefly
   const [text, setText] = React.useState("");
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [stream, setStream] = React.useState<StreamState | null>(null);
-  const lastNeeds = React.useRef<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const fabRef = React.useRef<HTMLButtonElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const viewRef = React.useRef<View>("closed");
+  const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
 
   const pathInv = pathname?.match(/^\/investigations\/([a-z0-9]{8,})/i)?.[1] ?? null;
   const feedId = activeId ?? pathInv;
 
   const runRef = React.useRef<(t: string, via: "voice" | "text") => void>(() => undefined);
   const onCommand = React.useCallback((t: string) => runRef.current(t, "voice"), []);
+  // "Hey Ayush" from anywhere opens the voice screen; the voice hook is already capturing the command
   const onWake = React.useCallback(() => {
-    setOpen(true);
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setView("voice");
+    setResult(null);
     setError(null);
   }, []);
   const onError = React.useCallback((m: string) => setError(m), []);
   const voice = useVoice({ onCommand, onWake, onError });
   const { speak, startCapture, stopCapture, stopSpeaking } = voice;
+  const capturing = voice.phase === "capture";
+
+  const close = React.useCallback(() => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setView("closed");
+    stopCapture(false);
+    stopSpeaking();
+    requestAnimationFrame(() => fabRef.current?.focus());
+  }, [stopCapture, stopSpeaking]);
+
+  /** Open the full-screen voice mode and start listening at once (falls back to the typing panel). */
+  const openVoice = React.useCallback(() => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (!voice.supported) {
+      setView("panel");
+      requestAnimationFrame(() => inputRef.current?.focus());
+      return;
+    }
+    setView("voice");
+    setResult(null);
+    setError(null);
+    void startCapture();
+  }, [voice.supported, startCapture]);
+
+  const openPanel = React.useCallback(() => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    stopCapture(false);
+    setView("panel");
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+  }, [stopCapture]);
 
   const run = React.useCallback(
     async (raw: string, via: "voice" | "text") => {
-      let t = raw.trim().slice(0, MAX_COMMAND);
+      const t = raw.trim().slice(0, MAX_COMMAND);
       if (!t || busy) return;
-      // answering "Which website?" with just a name or domain continues the previous request
-      if (lastNeeds.current && FOLLOW_UP.test(lastNeeds.current) && !COMMAND_VERB.test(t)) t = `research ${t}`;
-      lastNeeds.current = null;
-      setOpen(true);
+      // "cancel" / "never mind" said to the voice screen just closes it
+      if (via === "voice" && DISMISS.test(t)) {
+        close();
+        return;
+      }
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      if (viewRef.current === "closed") setView(via === "voice" ? "voice" : "panel");
       setError(null);
       setBusy(true);
+      setPending(t);
+      setResult(null);
       const userId = ++msgId;
       const botId = ++msgId;
       setMsgs((prev) => [
         ...prev.slice(-30),
-        { id: userId, role: "user", text: raw.trim(), via },
+        { id: userId, role: "user", text: t, via },
         { id: botId, role: "assistant", text: "", steps: [{ label: "Understanding the request", state: "pending" }] },
       ]);
       try {
-        const r: AssistantReply = await sendCommand(t);
-        const steps: Step[] = [{ label: "Understood", state: "done" }];
+        // the assistant always asks "which company?", so a bare name is a research request
+        const r: AssistantReply = await sendCommand(t, "company");
+        const steps: VoiceStep[] = [{ label: "Understood", state: "done" }];
         if (r.resolved_via) steps.push({ label: RESOLVED_LABEL[r.resolved_via] ?? "Website resolved", state: "done" });
         if (r.action === "start_investigation") steps.push({ label: "Investigation started", state: "done" });
         if (r.action === "open") steps.push({ label: "Found the investigation", state: "done" });
+        const done = (r.action === "start_investigation" || r.action === "open") && !!r.investigation_id;
         setMsgs((prev) => prev.map((m) => (m.id === botId ? { ...m, text: r.reply, steps } : m)));
-        lastNeeds.current = r.needs;
+        setResult({ text: r.reply, steps, needs: r.needs, done });
         if (r.investigation_id) {
           setActiveId(r.investigation_id);
           setStream(null);
         }
-        if ((r.action === "start_investigation" || r.action === "open") && r.investigation_id) {
-          router.push(`/investigations/${r.investigation_id}?tab=studio`);
-        }
-        // spoken reply; if it asked a question and we were talking, listen for the answer
-        speak(r.reply, via === "voice" && r.needs ? () => void startCapture() : undefined);
+        if (done) router.push(`/investigations/${r.investigation_id}?tab=studio`);
+        if (viewRef.current === "closed") return; // dismissed while working: act, but don't talk
+        // Spoken reply. Then: a question asked by voice is answered by voice; a started run closes the voice
+        // screen so the studio underneath is in view (after a beat, so the result can be read without speech).
+        speak(r.reply, () => {
+          if (viewRef.current !== "voice") return;
+          if (r.needs && via === "voice") void startCapture();
+          else if (done) closeTimer.current = setTimeout(close, voice.tts ? 900 : 2600);
+        });
       } catch (e) {
         const m = friendlyError(e);
-        setMsgs((prev) =>
-          prev.map((x) => (x.id === botId ? { ...x, text: m, error: true, steps: [{ label: "Request failed", state: "error" }] } : x)),
-        );
+        const steps: VoiceStep[] = [{ label: "Request failed", state: "error" }];
+        setMsgs((prev) => prev.map((x) => (x.id === botId ? { ...x, text: m, error: true, steps } : x)));
+        setResult({ text: m, steps, error: true });
         setFailed(true);
         setTimeout(() => setFailed(false), 2600);
-        if (via === "voice") speak(e instanceof ApiError && e.status === 404 ? "The assistant service isn't available yet." : m);
+        if (via === "voice" && viewRef.current !== "closed") speak(e instanceof ApiError && e.status === 404 ? "The assistant service isn't available yet." : m);
       } finally {
         setBusy(false);
+        setPending(null);
       }
     },
-    [busy, router, speak, startCapture],
+    [busy, close, router, speak, startCapture, voice.tts],
   );
   React.useEffect(() => {
     runRef.current = (t, via) => void run(t, via);
   }, [run]);
+
+  React.useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  }, []);
 
   // keep the newest message in view
   React.useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [msgs, reduce, feedId, stream]);
 
-  const close = React.useCallback(() => {
-    setOpen(false);
-    stopCapture(false);
-    stopSpeaking();
-    requestAnimationFrame(() => fabRef.current?.focus());
-  }, [stopCapture, stopSpeaking]);
-
-  // Escape closes; Alt+A toggles push-to-talk (or opens the panel where voice isn't supported)
+  // Escape closes; Alt+A opens the voice screen, or (on it) starts / finishes listening
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && open) {
+      if (e.key === "Escape" && view !== "closed") {
         e.preventDefault();
         close();
         return;
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyA") {
         e.preventDefault();
-        setOpen(true);
-        if (voice.phase === "capture") stopCapture(true);
-        else if (voice.supported) void startCapture();
-        else requestAnimationFrame(() => inputRef.current?.focus());
+        if (view !== "voice") openVoice();
+        else if (capturing) stopCapture(true);
+        else void startCapture();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, close, voice.phase, voice.supported, startCapture, stopCapture]);
+  }, [view, capturing, close, openVoice, startCapture, stopCapture]);
 
-  React.useEffect(() => {
-    if (open) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-  }, [open]);
+  const mode: OrbMode =
+    (error || failed) && !busy && !capturing
+      ? "error"
+      : capturing
+        ? "listening"
+        : busy
+          ? "thinking"
+          : voice.speaking
+            ? "speaking"
+            : voice.phase === "wake"
+              ? "armed"
+              : "idle";
 
-  const capturing = voice.phase === "capture";
-  const mode: OrbMode = (error || failed) && !busy && !capturing ? "error" : capturing ? "listening" : busy ? "thinking" : voice.speaking ? "speaking" : voice.phase === "wake" ? "armed" : "idle";
-  const caption = capturing
-    ? voice.interim
-      ? "Listening…"
-      : "Listening. Say: research a company"
-    : busy
-      ? "Working on it…"
-      : voice.speaking
-        ? "Speaking"
-        : voice.phase === "wake"
-          ? "Say “Hey Ayush”"
-          : voice.phase === "paused" && voice.wakeEnabled
-            ? "Paused"
-            : voice.supported
-              ? "Tap the orb or press Alt+A to talk"
-              : "Type a command";
-
-  const toggleTalk = () => {
-    if (!voice.supported) {
-      inputRef.current?.focus();
-      return;
-    }
+  const talk = () => {
     if (capturing) stopCapture(true);
-    else void startCapture();
+    else {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      setError(null);
+      void startCapture();
+    }
   };
 
   return (
     <>
       {/* floating orb */}
       <AnimatePresence>
-        {!open && (
+        {view === "closed" && (
           <motion.div
             key="fab"
             initial={reduce ? false : { opacity: 0, scale: 0.6 }}
@@ -211,10 +247,9 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
             <button
               ref={fabRef}
               type="button"
-              onClick={() => setOpen(true)}
+              onClick={openVoice}
               aria-label={`Open voice assistant (${SHORTCUT_LABEL})`}
-              aria-expanded={open}
-              aria-controls="gi-assistant"
+              aria-haspopup="dialog"
               title={voice.phase === "wake" ? "Listening for “Hey Ayush”" : `Voice assistant (${SHORTCUT_LABEL})`}
               style={{ borderRadius: 9999 }}
               className="group relative grid size-[60px] place-items-center rounded-full transition-transform duration-200 hover:scale-105 active:scale-95"
@@ -231,9 +266,32 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
         )}
       </AnimatePresence>
 
-      {/* panel */}
+      {/* full-screen voice mode */}
       <AnimatePresence>
-        {open && (
+        {view === "voice" && (
+          <VoiceOverlay
+            key="voice"
+            mode={mode}
+            signal={voice.signal}
+            capturing={capturing}
+            busy={busy}
+            interim={voice.interim}
+            pending={pending}
+            result={result}
+            error={error}
+            wakeEnabled={voice.wakeEnabled}
+            onToggleWake={() => void voice.setWakeEnabled(!voice.wakeEnabled)}
+            onTalk={talk}
+            onType={openPanel}
+            onClose={close}
+            canRun={canRun}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* typing panel: history, progress and the live agent feed */}
+      <AnimatePresence>
+        {view === "panel" && (
           <motion.aside
             key="panel"
             id="gi-assistant"
@@ -251,56 +309,53 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
             )}
           >
             {/* stage */}
-            <div className="relative shrink-0 overflow-hidden bg-[#06070d] px-4 pb-4 pt-3 text-white">
+            <div className="relative shrink-0 overflow-hidden border-b border-border bg-surface px-4 pb-3 pt-3">
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-0 opacity-70"
+                className="pointer-events-none absolute inset-0"
                 style={{
                   background:
-                    "radial-gradient(60% 50% at 50% 45%, rgba(42,78,239,0.35), transparent 70%), radial-gradient(40% 40% at 80% 10%, rgba(255,45,149,0.18), transparent 70%), radial-gradient(40% 40% at 15% 90%, rgba(34,211,238,0.16), transparent 70%)",
+                    "radial-gradient(55% 60% at 50% 40%, rgba(42,78,239,0.10), transparent 70%), radial-gradient(35% 45% at 85% 10%, rgba(255,45,149,0.08), transparent 70%), radial-gradient(35% 45% at 12% 90%, rgba(34,211,238,0.10), transparent 70%)",
                 }}
               />
               <div className="relative flex items-center justify-between">
-                <span className="text-[12px] font-medium tracking-wide text-white/60">Ayush · voice assistant</span>
+                <span className="text-[12px] font-medium tracking-wide text-muted">Ayush · assistant</span>
                 <button
                   type="button"
                   onClick={close}
                   aria-label="Close assistant"
-                  className="grid size-8 place-items-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                  className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-bg-subtle hover:text-fg"
                 >
                   <X className="size-4" />
                 </button>
               </div>
-              <div className="relative mt-1 flex flex-col items-center">
+              <div className="relative mt-1 flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={toggleTalk}
-                  aria-label={capturing ? "Stop listening and send" : voice.supported ? `Talk (${SHORTCUT_LABEL})` : "Type a command"}
-                  aria-pressed={capturing}
-                  className="rounded-full focus-visible:outline-white"
+                  onClick={openVoice}
+                  aria-label={voice.supported ? `Talk (${SHORTCUT_LABEL})` : "Type a command"}
+                  className="shrink-0 rounded-full"
                   style={{ borderRadius: 9999 }}
                 >
-                  <motion.div
-                    animate={{ scale: capturing ? 1.08 : busy ? 0.98 : 1 }}
-                    transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 220, damping: 18 }}
-                  >
-                    <Orb mode={mode} signal={voice.signal} size={168} />
-                  </motion.div>
+                  <Orb mode={mode} signal={voice.signal} size={84} />
                 </button>
-                <div className="mt-1 text-[12.5px] font-medium text-white/70" aria-hidden>
-                  {caption}
-                </div>
-                <div className="mt-1.5 min-h-[44px] max-w-full px-2 text-center text-[17px] font-medium leading-snug text-white" aria-live="polite" aria-atomic>
-                  {capturing && voice.interim ? (
-                    <span>“{voice.interim}”</span>
-                  ) : (
-                    <span className="sr-only">{caption}</span>
-                  )}
+                <div className="min-w-0">
+                  <p className="text-[15px] font-medium text-fg">Which company should I research?</p>
+                  <p className="mt-0.5 text-[12.5px] text-muted">
+                    {busy ? "Working on it…" : voice.supported ? "Type the name or a website, or tap the orb and say it." : "Type the company name or a website."}
+                  </p>
                 </div>
               </div>
-              <div className="relative mt-2 flex items-center justify-center gap-2">
+              <div className="relative mt-2.5 flex items-center gap-2">
                 {voice.supported ? (
                   <>
+                    <button
+                      type="button"
+                      onClick={openVoice}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[12px] font-medium text-fg hover:bg-bg-subtle"
+                    >
+                      <Mic className="size-3.5" /> Talk
+                    </button>
                     <button
                       type="button"
                       role="switch"
@@ -308,26 +363,16 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
                       onClick={() => void voice.setWakeEnabled(!voice.wakeEnabled)}
                       className={cn(
                         "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors",
-                        voice.wakeEnabled
-                          ? "border-ok/50 bg-ok/15 text-[#7ef0a8]"
-                          : "border-white/15 bg-white/5 text-white/75 hover:bg-white/10",
+                        voice.wakeEnabled ? "border-ok/40 bg-ok-bg text-ok" : "border-border bg-surface text-muted hover:text-fg",
                       )}
                     >
                       {voice.wakeEnabled ? <Ear className="size-3.5" /> : <EarOff className="size-3.5" />}
                       {voice.wakeEnabled ? "Listening for “Hey Ayush”" : "Listen for “Hey Ayush”"}
                     </button>
-                    <button
-                      type="button"
-                      onClick={toggleTalk}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-[12px] font-medium text-white/80 hover:bg-white/10"
-                    >
-                      {capturing ? <Square className="size-3" /> : <Mic className="size-3.5" />}
-                      {capturing ? "Done" : "Talk"}
-                    </button>
                   </>
                 ) : voice.supported === false ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11.5px] text-white/75">
-                    <MicOff className="size-3.5" /> Voice isn&apos;t supported in this browser. Use Chrome, Edge or Safari, or type below.
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-subtle px-3 py-1.5 text-[11.5px] text-muted">
+                    <MicOff className="size-3.5" /> Voice needs Chrome, Edge or Safari. Typing works everywhere.
                   </span>
                 ) : null}
               </div>
@@ -339,12 +384,12 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
                 <div className="rounded-xl border border-border bg-surface p-3 text-[12.5px] leading-relaxed text-muted">
                   <p className="font-medium text-fg">Try saying or typing</p>
                   <ul className="mt-1.5 space-y-1">
-                    {["Hey Ayush, do the research for Blue Bottle Coffee", "Audit example.com", "Open the last investigation", "Status"].map((s) => (
+                    {["Blue Bottle Coffee", "Audit example.com", "Open the last investigation", "Status"].map((s) => (
                       <li key={s}>
                         <button
                           type="button"
-                          onClick={() => void run(s.replace(/^Hey Ayush,\s*/i, ""), "text")}
-                          disabled={busy || (!canRun && /research|audit/i.test(s))}
+                          onClick={() => void run(s, "text")}
+                          disabled={busy || (!canRun && !/^(open|status)/i.test(s))}
                           className="text-left text-accent hover:underline disabled:text-subtle disabled:no-underline"
                         >
                           “{s}”
@@ -435,7 +480,7 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
                   value={text}
                   maxLength={MAX_COMMAND}
                   onChange={(e) => setText(e.target.value)}
-                  placeholder="Research a company, or paste a website…"
+                  placeholder="Company name or website…"
                   autoComplete="off"
                   className="h-10 min-w-0 flex-1 rounded-full border border-border bg-bg-subtle px-4 text-[13.5px] outline-none placeholder:text-subtle focus:border-accent focus:bg-surface"
                 />
@@ -449,11 +494,7 @@ function AssistantInner({ canRun }: { canRun: boolean }) {
                 </button>
               </div>
               <p className="mt-1.5 px-1 text-[10.5px] text-subtle">
-                {voice.supported
-                  ? `Speech is transcribed by your browser's speech service. ${SHORTCUT_LABEL} to talk · Esc to close.`
-                  : voice.supported === false
-                    ? "Voice needs the Web Speech API (Chrome, Edge, Safari). Typing works everywhere. Esc to close."
-                    : ""}
+                {voice.supported ? `${SHORTCUT_LABEL} to talk · Esc to close` : "Esc to close"}
               </p>
             </form>
           </motion.aside>

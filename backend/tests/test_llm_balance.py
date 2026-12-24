@@ -136,8 +136,14 @@ async def test_round_robin_for_calls_without_agent(fake):
     assert providers.count("groq") == 3 and providers.count("gemini") == 3
     assert all(a != b for a, b in zip(providers, providers[1:])), providers
     # unknown agent keys are balanced the same way
-    more = [(await router.complete("s", "u", ctx=ctx("assistant"), wait_budget_s=0)).provider for _ in range(4)]
+    more = [(await router.complete("s", "u", ctx=ctx("unmapped_agent"), wait_budget_s=0)).provider for _ in range(4)]
     assert more.count("groq") == 2
+
+
+async def test_interactive_assistant_prefers_the_fast_provider(fake):
+    assert router.affinity_map()["assistant"] == "groq"
+    res = await router.complete("s", "u", ctx=ctx("assistant"), wait_budget_s=0)
+    assert res.provider == "groq" and res.route == "affinity:groq"
 
 
 # ---------------------------------------------------------------- fallback

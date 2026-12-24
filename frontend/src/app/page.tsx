@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  Asterisk,
   Bot,
   FileText,
   Globe2,
@@ -19,6 +18,7 @@ import {
 import { Logo } from "@/components/logo";
 import { CountUp, Reveal } from "@/components/ui";
 import { HeroStart } from "@/components/marketing/hero-start";
+import { EngineCycle } from "@/components/marketing/engine-cycle";
 import { Showcase, Steps } from "@/components/marketing/showcase";
 import { EnginesStrip, FactsMarquee } from "@/components/marketing/strips";
 
@@ -116,8 +116,7 @@ export default function Landing() {
               Know what holds your
             </span>{" "}
             <span className="enter-rise block" style={{ ["--i" as string]: 1 } as React.CSSProperties}>
-              clients back{" "}
-              <Asterisk className="spin-slow inline size-[0.62em] -translate-y-[0.06em] text-spark" strokeWidth={2.6} aria-hidden /> in search.
+              clients back <EngineCycle /> in search.
             </span>
           </h1>
           <p

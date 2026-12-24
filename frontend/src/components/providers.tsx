@@ -25,7 +25,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }),
   );
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    // White by default, whatever the OS theme: dark is an explicit choice in the sidebar, never inherited from
+    // Windows/macOS. A new storage key drops "system" choices saved by earlier versions, which kept pages black.
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey="gi-theme-v2" disableTransitionOnChange>
       <QueryClientProvider client={qc}>
         {children}
         <ThemedToaster />

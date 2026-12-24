@@ -18,7 +18,6 @@ import {
   LogOut,
   MapPin,
   Menu as MenuIcon,
-  Monitor,
   Moon,
   Plus,
   Radar,
@@ -164,10 +163,10 @@ function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => setMounted(true), []);
+  // no "System" option: the app is white unless someone picks Dark here
   const opts = [
     { v: "light", icon: Sun, label: "Light" },
     { v: "dark", icon: Moon, label: "Dark" },
-    { v: "system", icon: Monitor, label: "System" },
   ];
   return (
     <div className="flex rounded-lg border border-border bg-bg-subtle p-0.5" role="radiogroup" aria-label="Theme">

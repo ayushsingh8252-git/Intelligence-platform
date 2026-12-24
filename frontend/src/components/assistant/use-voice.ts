@@ -375,7 +375,23 @@ export function useVoice({ onCommand, onWake, onError }: Options) {
         null;
       u.rate = 1.04;
       const s = st.current;
+      let finished = false;
+      let started = false;
+      // Some engines never fire start/end (no voices installed, headless browsers, long-utterance bugs). Don't
+      // leave the conversation hanging: give up on silence after 2.5 s, and on a stuck utterance after its
+      // expected length plus a margin.
+      const noStart = setTimeout(() => {
+        if (!started) {
+          synth.cancel();
+          done();
+        }
+      }, 2500);
+      const stuck = setTimeout(() => done(), 4000 + text.length * 90);
       const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(noStart);
+        clearTimeout(stuck);
         s.speaking = false;
         setSpeaking(false);
         signal.current.speak = 0;
@@ -383,6 +399,7 @@ export function useVoice({ onCommand, onWake, onError }: Options) {
         after?.();
       };
       u.onstart = () => {
+        started = true;
         s.speaking = true;
         setSpeaking(true);
         signal.current.speak = 1;

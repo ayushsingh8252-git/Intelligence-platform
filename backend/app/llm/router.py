@@ -72,6 +72,8 @@ EXPECTED_LLM_CALLS: dict[str, tuple[float, float]] = {
 DEFAULT_AFFINITY: dict[str, str] = {
     "aeo": "groq", "conversion": "groq", "automation": "groq", "keywords": "groq", "competitor": "groq",
     "technical": "groq",
+    # the voice assistant waits on a spoken reply: Groq answers its tiny prompts in well under a second
+    "assistant": "groq",
     "content": "gemini", "geo": "gemini", "serp": "gemini", "local": "gemini",
 }
 

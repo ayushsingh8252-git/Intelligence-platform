@@ -7,14 +7,24 @@ export interface AssistantReply {
   url?: string;
   business_name?: string;
   needs: string | null;
-  resolved_via?: "serpapi" | "grounded" | "url";
+  resolved_via?: "serpapi" | "grounded" | "checked" | "matched" | "url";
 }
 
 export const MAX_COMMAND = 500;
 
-export function sendCommand(text: string): Promise<AssistantReply> {
-  return api<AssistantReply>("/assistant/command", { method: "POST", body: { text: text.slice(0, MAX_COMMAND) } });
+/**
+ * `expect: "company"` tells the API the assistant is asking "which company?", so a bare name ("Blue Bottle Coffee")
+ * is a research request. The assistant UI always asks that, so it always sends it.
+ */
+export function sendCommand(text: string, expect: "company" | null = "company"): Promise<AssistantReply> {
+  return api<AssistantReply>("/assistant/command", {
+    method: "POST",
+    body: { text: text.slice(0, MAX_COMMAND), ...(expect ? { expect } : {}) },
+  });
 }
+
+/** Spoken words that dismiss the voice assistant instead of being sent as a command. */
+export const DISMISS = /^(?:cancel|stop|close|exit|quit|dismiss|never\s*mind|forget\s+it|nothing|go\s+away|that'?s\s+all)[.!]*$/i;
 
 /*
  * Wake phrase: "hey / hi / ok Ayush". Browser speech engines spell the name many ways ("Aayush", "a yush",
@@ -37,6 +47,8 @@ export function matchWake(transcript: string): string | null {
 export const RESOLVED_LABEL: Record<string, string> = {
   serpapi: "Official website found via Google search (SerpApi)",
   grounded: "Official website found via grounded web search",
+  checked: "Official website found and confirmed by visiting it",
+  matched: "Website matched by name (the site blocks automated checks)",
   url: "Website taken from your command",
 };
 

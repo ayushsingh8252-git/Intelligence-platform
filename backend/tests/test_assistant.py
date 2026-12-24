@@ -71,12 +71,14 @@ def queue(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
-    """Default: SerpApi not configured, grounded search finds nothing, LLM unavailable. Tests override as needed."""
+    """Default: SerpApi not configured, grounded search finds nothing, LLM unavailable, and no candidate domain
+    resolves (page checks never touch the network). Tests override as needed."""
     from app.llm.router import LLMUnavailable
 
-    state = SimpleNamespace(serp=FakeSerp(error=FakeNotConfigured("SerpApi is not configured")), grounded=[], llm=[])
+    state = SimpleNamespace(serp=FakeSerp(error=FakeNotConfigured("SerpApi is not configured")), grounded=[], llm=[],
+                            probes=[], pages={})
 
-    async def no_grounded(question, ctx, purpose, system=None):
+    async def no_grounded(question, ctx, purpose, system=None, **kw):
         state.grounded.append(question)
         return SimpleNamespace(text="UNKNOWN", citations=[]), []
 
@@ -84,14 +86,41 @@ def offline(monkeypatch):
         state.llm.append(a)
         raise LLMUnavailable("No LLM provider is configured for this task")
 
+    async def fake_fetch_home(domain):
+        state.probes.append(domain)
+        return state.pages.get(domain)
+
     monkeypatch.setattr(A, "_serp_module", lambda: state.serp)
     monkeypatch.setattr("app.integrations.grounded_search.grounded_search", no_grounded)
     monkeypatch.setattr("app.llm.router.structured", no_llm)
+    monkeypatch.setattr(A, "_fetch_home", fake_fetch_home)
     return state
 
 
-async def cmd(agent: Agent, text: str):
-    return await agent.c.post("/assistant/command", json={"text": text})
+def page(url: str, status: int = 200, body: str = "", ctype: str = "text/html; charset=utf-8"):
+    from app.crawler.safe_http import FetchResult
+
+    return FetchResult(url=url, final_url=url, status_code=status, headers={"content-type": ctype},
+                       content=body.encode(), elapsed_ms=5)
+
+
+def suggests(*domains: str):
+    """A structured-LLM fake that names `domains` for DomainGuess and has no opinion on anything else."""
+    calls = []
+
+    async def fake_structured(schema, system, user, **kw):
+        calls.append((schema.__name__, kw))
+        if schema is A.DomainGuess:
+            return schema(domains=list(domains)), None
+        return schema(intent="unknown"), None
+
+    fake_structured.calls = calls
+    return fake_structured
+
+
+async def cmd(agent: Agent, text: str, expect: str | None = None):
+    body = {"text": text} | ({"expect": expect} if expect else {})
+    return await agent.c.post("/assistant/command", json=body)
 
 
 # ------------------------------------------------------------------------------------------- parsing (pure)
@@ -174,9 +203,11 @@ async def test_company_name_resolves_via_serpapi(owner: Agent, queue, offline):
 
 
 async def test_falls_back_to_grounded_search_when_serpapi_is_unavailable(owner: Agent, queue, offline, monkeypatch):
-    async def grounded(question, ctx, purpose, system=None):
+    async def grounded(question, ctx, purpose, system=None, wait_budget_s=None):
         offline.grounded.append(question)
         assert ctx.workspace_id == owner.ws and ctx.agent_key == "assistant"
+        # a spoken command is waiting: the grounding quota's cooldowns must not be waited out
+        assert wait_budget_s is not None and wait_budget_s <= 5
         return SimpleNamespace(text="example.net", citations=[]), [{"url": "https://www.crunchbase.com/x", "domain": "crunchbase.com"}]
 
     monkeypatch.setattr("app.integrations.grounded_search.grounded_search", grounded)
@@ -317,3 +348,128 @@ def test_open_with_recency_word_and_name_targets_the_name():
         assert p.intent == "open" and p.target and not p.target.lower().startswith(("last", "latest", "most")), (text, p)
     assert parse_command("open the last audit").target == "last"
     assert parse_command("show the latest one").target == "last"
+
+
+# ------------------------------------------------------------------------------------------- just say the name
+@pytest.mark.parametrize("text,name", [
+    ("Blue Bottle Coffee", "Blue Bottle Coffee"),
+    ("hey Ayush Blue Bottle Coffee", "Blue Bottle Coffee"),
+    ("it's Acme Dental", "Acme Dental"),
+    ("the company name is Zomato", "Zomato"),
+    ("for Tata Motors please", "Tata Motors"),
+    # real names that begin with a small-talk word still count
+    ("Hello Fresh", "Hello Fresh"), ("Yes Bank", "Yes Bank"), ("Help Scout", "Help Scout"),
+    # small talk, control words, questions and rambling never do
+    ("hello", None), ("hello there", None), ("no thanks", None), ("thank you so much", None), ("cancel", None),
+    ("testing testing", None), ("what can you do?", None), ("ok", None), ("Ayush", None), ("!!!", None),
+    ("so I was thinking that maybe we could look at a few things later", None),
+])
+def test_bare_company(text, name):
+    assert A.bare_company(text) == name
+
+
+async def test_saying_just_a_company_name_starts_the_research(owner: Agent, queue, offline):
+    offline.serp = FakeSerp(organic=organic("https://www.linkedin.com/company/example", "https://www.example.com/"))
+    # without the "which company?" context a bare name is not a command...
+    d = (await cmd(owner, "Example")).json()
+    assert d["action"] == "none" and queue == [] and offline.serp.calls == []
+    llm_calls = len(offline.llm)
+    # ...with it, the name alone is enough
+    d = (await cmd(owner, "Example", expect="company")).json()
+    assert d["action"] == "start_investigation", d
+    assert d["url"].startswith("https://example.com") and d["business_name"] == "Example" and d["resolved_via"] == "serpapi"
+    assert d["reply"].startswith("Starting an investigation of Example at example.com.")
+    assert offline.serp.calls[0]["query"] == "Example official website"
+    assert len(offline.llm) == llm_calls  # a bare name needs no LLM parse
+    assert queue == [("investigation", d["investigation_id"], owner.ws)]
+
+
+async def test_small_talk_while_asked_for_a_company_spends_nothing(owner: Agent, queue, offline):
+    for text in ("thank you", "hello there", "cancel"):
+        d = (await cmd(owner, text, expect="company")).json()
+        assert d["action"] == "none" and d["needs"] and "investigation_id" not in d, (text, d)
+    assert queue == [] and offline.serp.calls == [] and offline.probes == []
+    assert (await owner.c.post("/assistant/command", json={"text": "x", "expect": "anything"})).status_code == 422
+
+
+async def test_name_resolved_by_checking_a_suggested_domain_live(owner: Agent, queue, offline, monkeypatch):
+    """No SerpApi, no grounded answer: the model names a domain and the page itself confirms the brand."""
+    fake = suggests("example.com")
+    monkeypatch.setattr("app.llm.router.structured", fake)
+    offline.pages["example.com"] = page("https://example.com/", body="<title>Example Domain</title>")
+    d = (await cmd(owner, "Example", expect="company")).json()
+    assert d["action"] == "start_investigation" and d["resolved_via"] == "checked", d
+    assert d["url"].startswith("https://example.com")
+    assert len(offline.grounded) == 1 and "example.com" in offline.probes
+    (schema, kw), = fake.calls
+    assert schema == "DomainGuess" and kw["ctx"].agent_key == "assistant" and kw["ctx"].workspace_id == owner.ws
+
+
+async def test_parked_or_unnamed_pages_are_never_accepted(owner: Agent, queue, offline, monkeypatch):
+    monkeypatch.setattr("app.llm.router.structured", suggests())  # the model doesn't know
+    offline.pages.update({
+        "nonexistentwidgets.com": page("https://nonexistentwidgets.com/", body="<title>nonexistentwidgets.com</title>"),
+        "nonexistentwidgets.in": page("https://nonexistentwidgets.in/",
+                                      body="<title>Nonexistent Widgets</title> This&nbsp;website&nbsp;is&nbsp;for&nbsp;sale!"),
+        "nonexistentwidgets.co": page("https://www.justdial.com/nonexistent-widgets", body="<title>Nonexistent Widgets</title>"),
+    })
+    d = (await cmd(owner, "Nonexistent Widgets", expect="company")).json()
+    assert d["action"] == "none" and d["needs"] == "Which website?" and queue == [], d
+    assert set(offline.probes) == set(A.guess_domains("Nonexistent Widgets"))
+
+
+async def test_via_checked_order_and_fallbacks(monkeypatch, offline):
+    # a model-named domain beats a name-built one, even when both pages confirm the brand
+    monkeypatch.setattr("app.llm.router.structured", suggests("acme-dental.in"))
+    offline.pages.update({"acme-dental.in": page("https://www.acme-dental.in/", body="<title>Acme Dental Clinic</title>"),
+                          "acmedental.com": page("https://acmedental.com/", body="<title>Acme Dental</title>")})
+    assert await A._via_checked("Acme Dental", "ws") == ("https://www.acme-dental.in/", "checked")
+
+    # the model's label on another ending counts as named when the site stalls automated visits
+    offline.pages.clear()
+    offline.pages.update({"yesbank.in": A.RESOLVES_ONLY})
+    monkeypatch.setattr("app.llm.router.structured", suggests("yesbank.com"))
+    assert await A._via_checked("Yes Bank", "ws") == ("https://yesbank.in/", "matched")
+
+    # model silent: a stalling exact-name .com is the last resort; a stalling .io is not
+    monkeypatch.setattr("app.llm.router.structured", suggests())
+    offline.pages.clear()
+    offline.pages["nykaa.io"] = A.RESOLVES_ONLY
+    assert await A._via_checked("Nykaa", "ws") == (None, None)
+    offline.pages["nykaa.com"] = A.RESOLVES_ONLY
+    assert await A._via_checked("Nykaa", "ws") == ("https://nykaa.com/", "matched")
+
+    # nothing to try for a one-letter name the model doesn't know
+    assert await A._via_checked("X", "ws") == (None, None)
+
+
+@pytest.mark.parametrize("name,url,status,body,ctype,from_model,expected", [
+    ("Blue Bottle Coffee", "https://bluebottlecoffee.com/us", 200, "<title>Blue Bottle Coffee | Roasters</title>", "text/html", False,
+     "https://bluebottlecoffee.com/"),
+    ("Zomato", "https://www.zomato.com/", 200, '<meta property="og:site_name" content="Zomato">', "text/html", False,
+     "https://www.zomato.com/"),
+    # a title that is only the domain does not name the brand
+    ("Acme Widgets", "https://acme-widgets.com/", 200, "<title>acme-widgets.com</title>", "text/html", False, None),
+    ("Acme Widgets", "https://acmewidgets.com/", 200, "<title>Welcome</title>", "text/html", False, None),
+    ("Acme Widgets", "https://acmewidgets.com/", 200, "<title>Welcome</title>", "text/html", True, "https://acmewidgets.com/"),
+    ("Acme", "https://acme.co/", 200, "<title>Acme</title> Buy this domain", "text/html", True, None),
+    ("Acme", "https://www.justdial.com/acme", 200, "<title>Acme</title>", "text/html", True, None),
+    ("Acme Widgets", "https://unrelated.com/", 200, "<title>Unrelated Inc</title>", "text/html", True, None),
+    ("Acme", "https://acme.com/", 200, "%PDF", "application/pdf", True, None),
+    ("Acme", "https://acme.com/", 500, "<title>Acme</title>", "text/html", True, None),
+    # bot walls: a model-named brand host passes; a name-built host only when exact and clearly a bot wall
+    ("Tata Motors", "https://www.tatamotors.com/", 403, "", "text/html", True, "https://www.tatamotors.com/"),
+    ("Blue Bottle Coffee", "https://bluebottlecoffee.com/", 403, "<title>Attention Required! | Cloudflare</title>",
+     "text/html", False, "https://bluebottlecoffee.com/"),
+    ("Blue Bottle Coffee", "https://bluebottlecoffee.com/", 403, "<title>Forbidden</title>", "text/html", False, None),
+    ("Blue Bottle", "https://bluebottlecoffee.com/", 403, "<title>Attention Required! | Cloudflare</title>", "text/html",
+     False, None),
+])
+def test_judge_page(name, url, status, body, ctype, from_model, expected):
+    assert A.judge_page(name, url, status, ctype, body, from_model=from_model) == expected
+
+
+def test_guess_domains():
+    assert A.guess_domains("Blue Bottle Coffee") == ["bluebottlecoffee.com", "bluebottlecoffee.in", "bluebottlecoffee.co",
+                                                     "bluebottlecoffee.io"]
+    assert A.guess_domains("X") == [] and A.guess_domains("a" * 41) == []

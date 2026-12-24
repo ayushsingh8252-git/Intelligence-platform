@@ -27,10 +27,14 @@ async def resolve_redirect(uri: str) -> str:
         return uri
 
 
-async def grounded_search(question: str, ctx: LLMContext | None, purpose: str, system: str | None = None) -> tuple[LLMResult, list[dict]]:
+async def grounded_search(question: str, ctx: LLMContext | None, purpose: str, system: str | None = None,
+                          wait_budget_s: float | None = None) -> tuple[LLMResult, list[dict]]:
+    """`wait_budget_s` caps how long the call may wait out rate-limit cooldowns (default: the router's budget).
+    Interactive callers pass a few seconds so an exhausted grounding quota fails fast instead of stalling."""
     res = await complete(
         system or "Answer using Google Search results. Be factual and concise. Name sources' organisations precisely.",
         question, grounded=True, ctx=ctx, purpose=purpose, max_tokens=2048, temperature=0.1,
+        wait_budget_s=wait_budget_s,
     )
     resolved = await asyncio.gather(*(resolve_redirect(c["uri"]) for c in res.citations[:15]))
     cites = []

@@ -528,6 +528,69 @@ body {
   animation: caret 1.1s steps(1) infinite;
 }
 
+/* ------------------------------------------------------------------ voice assistant: Siri-style screen edge glow
+   A rainbow ring hugs the viewport edge and slowly turns; --level (0..1, written every frame from the live mic or
+   speech level) thickens and brightens it. The blurred copy is masked first and blurred by its wrapper, so the
+   glow bleeds inwards instead of being clipped to the ring. */
+@property --siri-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.siri-edge {
+  --level: 0;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  border-radius: var(--siri-radius, 0px);
+}
+.siri-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: calc(2px + var(--level) * 4px);
+  background: conic-gradient(
+    from var(--siri-angle),
+    #ff2d95,
+    #fe7a3d,
+    #ffc53d,
+    #00e5a0,
+    #22d3ee,
+    #2a4eef,
+    #7c3aed,
+    #ff2d95
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: siri-turn 5s linear infinite;
+}
+.siri-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  filter: blur(calc(16px + var(--level) * 22px));
+  opacity: calc(0.55 + var(--level) * 0.45);
+}
+.siri-glow > .siri-ring {
+  padding: calc(10px + var(--level) * 18px);
+}
+.siri-edge[data-mode="thinking"] .siri-ring {
+  animation-duration: 1.6s;
+}
+.siri-edge[data-mode="error"] .siri-ring {
+  background: conic-gradient(from var(--siri-angle), #ff3b3b, #ff7a59, #ff4f8b, #ff3b3b);
+}
+@keyframes siri-turn {
+  to {
+    --siri-angle: 360deg;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

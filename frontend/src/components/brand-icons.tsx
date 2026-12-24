@@ -189,6 +189,43 @@ export function MetaMark({ className, mono, title }: IconProps) {
   );
 }
 
+/*
+ * Answer engines named on the landing headline as examples of where people now look for businesses. Claude and
+ * Muse are not queried by the platform, so these marks are deliberately not part of `Provider` and never appear
+ * next to a measurement.
+ */
+
+/** Twelve tapered, slightly irregular rays in terracotta (a hand-drawn spark). */
+export function ClaudeMark({ className, mono, title }: IconProps) {
+  return (
+    <Svg className={className} title={title}>
+      <path
+        fill={mono ? "currentColor" : "#d97757"}
+        d="M13.55 10.80 12.55 1.60 12.00 1.15 11.45 1.60 10.45 10.80ZM13.96 11.91 17.15 5.60 16.96 4.91 16.25 4.97 11.42 10.13ZM13.85 12.65 20.60 7.07 20.68 6.36 20.00 6.15 12.16 10.05ZM13.15 13.59 20.78 12.86 21.24 12.32 20.81 11.76 13.25 10.49ZM12.43 13.91 21.37 16.98 22.01 16.67 21.84 15.98 13.74 11.10ZM11.16 13.77 15.14 19.38 15.84 19.53 16.12 18.88 13.93 12.37ZM10.43 13.17 11.27 22.09 11.82 22.55 12.37 22.11 13.53 13.23ZM10.07 12.33 7.48 19.34 7.75 19.99 8.45 19.85 12.81 13.79ZM10.24 11.13 3.04 15.76 2.88 16.45 3.52 16.75 11.60 13.92ZM10.69 10.54 3.08 12.07 2.67 12.65 3.16 13.17 10.91 13.63ZM11.80 10.05 3.39 5.97 2.71 6.20 2.80 6.90 10.16 12.68ZM12.71 10.17 8.15 4.52 7.44 4.41 7.20 5.08 10.05 11.77Z"
+      />
+    </Svg>
+  );
+}
+
+/** Muse (Meta's model behind Meta AI): a thick gradient ring, blue to violet to pink. */
+export function MuseMark({ className, mono, title }: IconProps) {
+  const id = useGradId("muse");
+  return (
+    <Svg className={className} title={title}>
+      {!mono && (
+        <defs>
+          <linearGradient id={id} x1="4" y1="20" x2="20" y2="4" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#0668e1" />
+            <stop offset="0.55" stopColor="#8a3ffc" />
+            <stop offset="1" stopColor="#e5479e" />
+          </linearGradient>
+        </defs>
+      )}
+      <circle cx="12" cy="12" r="7.6" fill="none" stroke={mono ? "currentColor" : `url(#${id})`} strokeWidth="3.6" />
+    </Svg>
+  );
+}
+
 /** Hexagon folded into three facets, in indigo-violet. */
 export function QwenMark({ className, mono, title }: IconProps) {
   const id = useGradId("qwen");
